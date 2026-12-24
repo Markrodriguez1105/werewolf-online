@@ -38,18 +38,10 @@ export function RoleArt({ role, className = '' }: { role: Role | 'back'; classNa
   </svg>;
 }
 
-export function RoleCard({ role, hidden = false, compact = false }: { role?: Role; hidden?: boolean; compact?: boolean }) {
+export function RoleCard({ role, hidden = false, out = false, named = false }: { role?: Role; hidden?: boolean; out?: boolean; named?: boolean }) {
   const back = hidden || !role;
-  return <div className={`playing-card ${back ? 'card-back' : 'card-front'} ${compact ? 'card-compact' : ''}`}>
-    <div className="card-inner">
-      <span className="card-corner" aria-hidden="true">{back ? 'W' : '◇'}</span>
-      <RoleArt role={back ? 'back' : role} />
-      {back ? <><span className="card-name">Werewolf</span><span className="card-line">A game of hidden intentions</span></> : <><span className="card-name">{ROLES[role].name}</span><span className="card-line">{ROLES[role].line}</span></>}
-      <span className="card-bottom" aria-hidden="true">{back ? 'W' : '◇'}</span>
-    </div>
-  </div>;
-}
-
-export function Moon({ sun = false }: { sun?: boolean }) {
-  return <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true" className="phase-symbol">{sun ? <><circle cx="24" cy="24" r="9" /><path d="M24 3v6M24 39v6M3 24h6M39 24h6M9 9l5 5M34 34l5 5M9 39l5-5M34 14l5-5" /></> : <><path d="M33 7a18 18 0 1 0 8 29A20 20 0 0 1 33 7Z" /><path d="M15 7v6M12 10h6M41 16v6M38 19h6" /></>}</svg>;
+  return <span className={`playing-card ${back ? 'card-back' : 'card-front'} ${out ? 'card-out' : ''}`}>
+    <RoleArt role={back ? 'back' : role} />
+    {!back && named && <span className="card-name">{ROLES[role].name}</span>}
+  </span>;
 }
