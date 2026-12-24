@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import type { Action, JoinPayload, PlayerView, RoomView, WolfAction } from '../shared/protocol.ts';
 import { MODE_DETAILS, roleDeck } from '../shared/modes.ts';
-import { eligibleTargets, hunchTargets, lastVerdict, packLine, seatLayout } from './game-ui.ts';
+import { eligibleTargets, hunchTargets, isOnline, lastVerdict, packLine, seatLayout } from './game-ui.ts';
 import { ROLES, RoleCard } from './cards.tsx';
 import { Candle, Dock, PlayerCard, Scene, Seal, Seats, useHideOnBlur } from './table.tsx';
 
@@ -11,6 +11,7 @@ type ScreenProps = { room: RoomView; newlyInfected: boolean; disabled: boolean; 
 
 export function Home({ disabled, banner, onRules, onJoin }: { disabled: boolean; banner: ReactNode; onRules: () => void; onJoin: (payload: JoinPayload, create: boolean) => Promise<boolean> }) {
   const initialCode = new URLSearchParams(window.location.search).get('room')?.toUpperCase() || '';
+  const online = isOnline(window.location.href);
   const [joining, setJoining] = useState(!!initialCode);
   const [name, setName] = useState('');
   const [code, setCode] = useState(initialCode);
@@ -24,7 +25,7 @@ export function Home({ disabled, banner, onRules, onJoin }: { disabled: boolean;
     <div className="invitation-table">
       <form className="invitation paper" onSubmit={submit}>
         <h2>You’re invited to the village</h2>
-        <p>Join your host’s Wi-Fi, then enter the code on their screen.</p>
+        <p>{online ? 'Enter the room code from your host.' : 'Join your host’s Wi-Fi, then enter the code on their screen.'}</p>
         {nameField}
         <label htmlFor="room-code">Room code</label>
         <div className="code-tiles">
@@ -47,7 +48,7 @@ export function Home({ disabled, banner, onRules, onJoin }: { disabled: boolean;
       {nameField}
       <button className="button" disabled={disabled || !name.trim()} type="submit">Host a game</button>
       <button className="button outline" type="button" onClick={() => setJoining(true)}>Join a game</button>
-      <p>6 to 16 players, one phone each, same Wi-Fi</p>
+      <p>6 to 16 players, one phone each{online ? '' : ', same Wi-Fi'}</p>
       <button className="link" type="button" onClick={onRules}>How to play</button>
     </form>
   </Scene>;

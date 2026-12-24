@@ -42,7 +42,7 @@ function validateSettings(input: unknown, current: Settings): Settings {
   return settings;
 }
 
-export function createAppServer(options: { port?: number; host?: string; dev?: boolean; lanUrls?: string[] } = {}) {
+export function createAppServer(options: { port?: number; host?: string; dev?: boolean; lanUrls?: string[]; clientIpHeader?: string } = {}) {
   const app = express();
   const httpServer = createServer(app);
   const io = new Server<ClientToServerEvents, ServerToClientEvents>(httpServer, { maxHttpBufferSize: 8192 });
@@ -65,6 +65,11 @@ export function createAppServer(options: { port?: number; host?: string; dev?: b
       bucket = { count: 0, until: now + window }; attempts.set(key, bucket);
     }
     assert(++bucket.count <= max, 'Too many requests. Try again shortly.');
+  }
+  function addressOf(socket: Connection): string {
+    // Any client can send this header, so it is read only when the host's proxy is known to overwrite it.
+    const forwarded = options.clientIpHeader && socket.handshake.headers[options.clientIpHeader.toLowerCase()];
+    return String(forwarded || socket.handshake.address);
   }
   function preset(room: Room) {
     room.settings.wolves = room.players.length < 8 ? 1 : room.players.length < 12 ? 2 : 3;
@@ -210,7 +215,7 @@ export function createAppServer(options: { port?: number; host?: string; dev?: b
       }
     };
     socket.on('room:create', (payload, ack) => handle(ack, () => {
-      limited(`create:${socket.handshake.address}`, 10);
+      limited(`create:${addressOf(socket)}`, 10);
       assert(!socket.data.session, 'Leave your current room first');
       object(payload); const name = nameOf(payload.name);
       assert(rooms.size < 100, 'Server has reached its room limit');
@@ -220,14 +225,14 @@ export function createAppServer(options: { port?: number; host?: string; dev?: b
       rooms.set(code, room); return addPlayer(socket, room, name);
     }));
     socket.on('room:join', (payload, ack) => handle(ack, () => {
-      limited(`join:${socket.handshake.address}`, 60);
+      limited(`join:${addressOf(socket)}`, 60);
       assert(!socket.data.session, 'Leave your current room first');
       object(payload); const name = nameOf(payload.name), code = codeOf(payload.code);
       const room = rooms.get(code); assert(room, 'Room not found. Check the code or create a new room.');
       return addPlayer(socket, room, name);
     }));
     socket.on('room:resume', (payload, ack) => handle(ack, () => {
-      limited(`resume:${socket.handshake.address}`, 60);
+      limited(`resume:${addressOf(socket)}`, 60);
       object(payload);
       const code = codeOf(payload.code);
       assert(typeof payload.playerId === 'string' && typeof payload.token === 'string' && /^[a-f0-9]{48}$/.test(payload.token), 'Invalid session. Join again.');

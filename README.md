@@ -37,6 +37,16 @@ For development, `npm run dev` runs Vite and the multiplayer server together on 
 - If the address changes, reopen the new address on each phone. Player sessions are browser/origin specific.
 - This version uses HTTP on the LAN. It does not require installing a PWA or enabling camera permissions to play. Scan the QR with the phone's normal camera app.
 
+## Hosting online
+
+Use a host that runs one always-on Node.js server, such as Render or Railway. Rooms live in memory, so run exactly one instance; serverless platforms and multiple instances break games.
+
+- Build: `npm ci --include=dev && npm run build`
+- Start: `npm start`
+- Set `CLIENT_IP_HEADER` to the header in which the host's proxy puts the player's address: `cf-connecting-ip` on Render, `x-real-ip` on Railway. Without it, all players share one room creation and join limit.
+
+Leave `CLIENT_IP_HEADER` unset for local network games. Only name a header that the proxy overwrites, otherwise players can fake it to avoid the limits.
+
 ## Rules
 
 See [the complete house rules](docs/RULES.md). This is classic Werewolf with repeated nights, discussion, votes, and elimination. It is not One Night Ultimate Werewolf and does not claim compatibility with every commercial edition.

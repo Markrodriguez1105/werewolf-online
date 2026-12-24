@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { io, type Socket } from 'socket.io-client';
 import type { Action, ClientToServerEvents, JoinPayload, Reply, RoomView, ServerToClientEvents, Session } from '../shared/protocol.ts';
-import { infectedRound, parseSession } from './game-ui.ts';
+import { infectedRound, isOnline, parseSession } from './game-ui.ts';
 import { GameSettings, InviteSheet, MyCard, Rules, Sheet, Story } from './panels.tsx';
 import { Day, Ended, Home, Lobby, Night, Reveal, type Panel } from './screens.tsx';
 import { Scene } from './table.tsx';
@@ -83,7 +83,7 @@ export function App() {
     };
     const state = (view: RoomView) => { if (active) { setRoom(view); setInfected(rememberInfection(view)); setLanUrls(view.lanUrls); } };
     const disconnect = () => { if (active) { setConnected(false); setModal(null); } };
-    const connectError = () => { if (active) { setConnected(false); setError('Cannot reach the game server. Make sure the host is running and you are on the same Wi-Fi.'); } };
+    const connectError = () => { if (active) { setConnected(false); setError(`Cannot reach the game server. ${isOnline(window.location.href) ? 'Check your internet connection.' : 'Make sure the host is running and you are on the same Wi-Fi.'}`); } };
     socket.on('connect', connect);
     socket.on('disconnect', disconnect);
     socket.on('connect_error', connectError);

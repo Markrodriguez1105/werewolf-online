@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import QRCode from 'qrcode';
 import type { GameMode, Role, RoomView, Settings } from '../shared/protocol.ts';
 import { MODE_DETAILS } from '../shared/modes.ts';
-import { inviteUrl, moderatorNarration } from './game-ui.ts';
+import { inviteUrl, isOnline, moderatorNarration } from './game-ui.ts';
 import { ROLES, RoleArt, RoleCard } from './cards.tsx';
 import { PactNote, type Act, type Panel } from './screens.tsx';
 
@@ -16,13 +16,14 @@ export function ShareRoom({ url, urls, code }: { url: string; urls: string[]; co
   const [image, setImage] = useState('');
   const [message, setMessage] = useState('');
   const [selectedUrl, setSelectedUrl] = useState(url);
-  const addresses = [...new Set([url, ...urls.map(origin => inviteUrl(origin, [], code))])];
+  const online = isOnline(url);
+  const addresses = online ? [url] : [...new Set([url, ...urls.map(origin => inviteUrl(origin, [], code))])];
   useEffect(() => { let active = true; QRCode.toDataURL(selectedUrl, { width: 240, margin: 2, color: { dark: '#0f1329', light: '#fffaf0' } }).then(image => { if (active) setImage(image); }).catch(() => { if (active) setMessage('QR code unavailable. Share the link below.'); }); return () => { active = false; }; }, [selectedUrl]);
   async function copy() {
     try { await navigator.clipboard.writeText(selectedUrl); setMessage('Room link copied.'); }
     catch { setMessage('Select and copy the room link below.'); }
   }
-  return <div className="share-room"><p>Everyone joins the same Wi-Fi, then scans this code with their phone’s camera.</p>{image ? <img className="qr-image" src={image} alt={`Join room ${code} by scanning this QR code`} width="240" height="240" /> : <div className="qr-loading">Preparing QR code…</div>}<p className="share-code">{code}</p><p className="muted">Or enter this room code on the home screen.</p>{addresses.length > 1 && <div className="share-address"><label htmlFor="share-address">Host network address</label><select id="share-address" value={selectedUrl} onChange={e => { setSelectedUrl(e.target.value); setMessage(''); }}>{addresses.map(address => <option key={address} value={address}>{new URL(address).origin}</option>)}</select><p className="footnote">Choose the address on your Wi-Fi network if a VPN address does not work.</p></div>}<label htmlFor="share-link">Room link</label><input id="share-link" readOnly value={selectedUrl} onFocus={e => e.target.select()} /><button className="button" onClick={() => void copy()}>Copy room link</button><p role="status" className="footnote">{message || 'The host computer must stay on while you play.'}</p></div>;
+  return <div className="share-room"><p>{online ? 'Everyone scans this code with their phone’s camera, or opens the room link.' : 'Everyone joins the same Wi-Fi, then scans this code with their phone’s camera.'}</p>{image ? <img className="qr-image" src={image} alt={`Join room ${code} by scanning this QR code`} width="240" height="240" /> : <div className="qr-loading">Preparing QR code…</div>}<p className="share-code">{code}</p><p className="muted">Or enter this room code on the home screen.</p>{addresses.length > 1 && <div className="share-address"><label htmlFor="share-address">Host network address</label><select id="share-address" value={selectedUrl} onChange={e => { setSelectedUrl(e.target.value); setMessage(''); }}>{addresses.map(address => <option key={address} value={address}>{new URL(address).origin}</option>)}</select><p className="footnote">Choose the address on your Wi-Fi network if a VPN address does not work.</p></div>}<label htmlFor="share-link">Room link</label><input id="share-link" readOnly value={selectedUrl} onFocus={e => e.target.select()} /><button className="button" onClick={() => void copy()}>Copy room link</button><p role="status" className="footnote">{message || (online ? '' : 'The host computer must stay on while you play.')}</p></div>;
 }
 
 const MODE_ART: Record<GameMode, Role> = { classic: 'seer', 'no-seer': 'witch', infected: 'werewolf', 'secret-pact': 'villager' };
@@ -141,7 +142,7 @@ export function Rules({ lanUrls }: { lanUrls: string[] }) {
     <p>For 8 players, Classic, Infected Village, and Secret Pact start with 2 Werewolves, 1 Seer, and 5 Villagers. No Seer starts with 2 Werewolves, 1 Witch, 1 Drunk, and 4 Villagers. Adding a Guard replaces one Villager. The lobby always shows the exact starting composition for its settings.</p>
     <p className="footnote left">These are our app’s house rules, inspired by classic Werewolf. Editions differ. <a href="https://beziergames.com/products/ultimate-werewolf" target="_blank" rel="noreferrer">Read the publisher’s game overview ↗</a></p>
     </details>
-    <details><summary>Hosting from this computer</summary><p>Keep the server running and share its local network address with everyone on the same Wi-Fi.</p>{lanUrls.length ? lanUrls.map(url => <p key={url}><a href={url}>{url}</a></p>) : <p>The host’s address appears here when available. On the host computer, check the terminal used to start the game.</p>}<p>Guest Wi-Fi or device isolation can prevent phones from reaching the host.</p></details>
+    {!isOnline(window.location.href) && <details><summary>Hosting from this computer</summary><p>Keep the server running and share its local network address with everyone on the same Wi-Fi.</p>{lanUrls.length ? lanUrls.map(url => <p key={url}><a href={url}>{url}</a></p>) : <p>The host’s address appears here when available. On the host computer, check the terminal used to start the game.</p>}<p>Guest Wi-Fi or device isolation can prevent phones from reaching the host.</p></details>}
   </div>;
 }
 

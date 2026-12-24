@@ -1,5 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { Rules, ShareRoom } from '../src/client/panels.tsx';
+import { Home } from '../src/client/screens.tsx';
 import { eligibleTargets, hunchTargets, infectedRound, inviteUrl, lastVerdict, moderatorNarration, packLine, parseSession, seatLayout } from '../src/client/game-ui.ts';
 import { createGame, submitVote, viewForPlayer } from '../src/game/engine.ts';
 import { DEFAULT_SETTINGS, type RoomView } from '../src/shared/protocol.ts';
@@ -123,4 +127,32 @@ test('the night opens with the result of the last vote', () => {
   assert.equal(play([['b', 'a', 'a', 'a', 'a', 'a']]), 'A was eliminated (villager).');
   assert.equal(play([['b', 'a', 'a', 'b', 'a', 'b'], ['b', 'a', 'a', 'b', 'a', 'b']]), 'The runoff tied. Nobody was eliminated.');
   assert.equal(lastVerdict(room({ round: 1, events: [{ id: 1, round: 1, text: 'Night 1 begins.' }] })), '');
+});
+
+// Catches online players being told to join a Wi-Fi network or offered an unreachable address.
+test('the share screen gives Wi-Fi instructions only for games hosted on a local network', () => {
+  const render = (url: string) => renderToStaticMarkup(createElement(ShareRoom, { url, urls: ['http://10.0.0.5:3000'], code: 'ABCDEF' }));
+  const online = render('https://werewolf.example/?room=ABCDEF');
+  assert.match(online, /https:\/\/werewolf\.example\/\?room=ABCDEF/);
+  assert.doesNotMatch(online, /Wi-Fi|host computer|10\.0\.0\.5/);
+  const local = render('http://192.168.1.8:3000/?room=ABCDEF');
+  assert.match(local, /same Wi-Fi/);
+  assert.match(local, /host computer must stay on/);
+  assert.match(local, /10\.0\.0\.5/);
+});
+
+// Catches online players being sent to a Wi-Fi network before they enter a code.
+test('home and rules mention Wi-Fi only for games hosted on a local network', t => {
+  t.after(() => { delete (globalThis as { window?: unknown }).window; });
+  const render = (href: string) => {
+    Object.assign(globalThis, { window: { location: new URL(href) } });
+    return renderToStaticMarkup(createElement(Home, { disabled: false, banner: null, onRules() {}, onJoin: async () => true }))
+      + renderToStaticMarkup(createElement(Rules, { lanUrls: ['http://10.0.0.5:3000'] }));
+  };
+  for (const query of ['', '?room=ABCDEF']) {
+    assert.doesNotMatch(render(`https://werewolf.example/${query}`), /Wi-Fi|Hosting from this computer|10\.0\.0\.5/);
+  }
+  assert.match(render('http://192.168.1.8:3000/'), /one phone each, same Wi-Fi/);
+  assert.match(render('http://192.168.1.8:3000/?room=ABCDEF'), /Join your host’s Wi-Fi/);
+  assert.match(render('http://192.168.1.8:3000/'), /Hosting from this computer/);
 });

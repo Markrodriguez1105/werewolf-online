@@ -4,13 +4,13 @@ import { io, type Socket } from 'socket.io-client';
 import { createAppServer } from '../src/server/app.ts';
 import type { Reply, RoomView, Session } from '../src/shared/protocol.ts';
 
-async function setup(t: TestContext) {
-  const server = createAppServer({ port: 0, host: '127.0.0.1', lanUrls: ['http://192.168.1.2:3000'] });
+async function setup(t: TestContext, clientIpHeader?: string) {
+  const server = createAppServer({ port: 0, host: '127.0.0.1', lanUrls: ['http://192.168.1.2:3000'], clientIpHeader });
   const port = await server.listen();
   const sockets: Socket[] = [];
   t.after(async () => { sockets.forEach(s => s.disconnect()); await server.close(); });
-  const connect = async () => {
-    const socket = io(`http://127.0.0.1:${port}`, { transports: ['websocket'], forceNew: true });
+  const connect = async (extraHeaders?: Record<string, string>) => {
+    const socket = io(`http://127.0.0.1:${port}`, { transports: ['websocket'], forceNew: true, extraHeaders });
     sockets.push(socket);
     const states: RoomView[] = [];
     socket.on('room:state', state => states.push(state));
@@ -169,6 +169,34 @@ test('creation attempts are bounded per address', async t => {
     if (result.ok) { accepted++; await emit(client.socket, 'room:action', { type: 'leave' }); }
   }
   assert.equal(accepted, 10);
+});
+
+async function createRooms(socket: Socket, count: number) {
+  let accepted = 0;
+  for (let i = 0; i < count; i++) {
+    if ((await emit(socket, 'room:create', { name: 'Host' })).ok) { accepted++; await emit(socket, 'room:action', { type: 'leave' }); }
+  }
+  return accepted;
+}
+
+// Catches every online player sharing one limit because the proxy's address is used.
+test('behind a proxy, limits follow the address in the configured header', async t => {
+  const { connect } = await setup(t, 'CF-Connecting-IP');
+  const first = await connect({ 'cf-connecting-ip': '203.0.113.1' });
+  const sameAddress = await connect({ 'cf-connecting-ip': '203.0.113.1' });
+  const other = await connect({ 'cf-connecting-ip': '203.0.113.2' });
+  assert.equal(await createRooms(first.socket, 11), 10);
+  assert.equal(await createRooms(sameAddress.socket, 1), 0);
+  assert.equal(await createRooms(other.socket, 1), 1);
+});
+
+// Catches players escaping the limit by inventing an address header.
+test('address headers are ignored unless configured', async t => {
+  const { connect } = await setup(t);
+  const first = await connect({ 'cf-connecting-ip': '203.0.113.1' });
+  const spoofed = await connect({ 'cf-connecting-ip': '203.0.113.2' });
+  assert.equal(await createRooms(first.socket, 10), 10);
+  assert.equal(await createRooms(spoofed.socket, 1), 0);
 });
 
 test('discovered LAN addresses include the actual assigned server port', async t => {

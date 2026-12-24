@@ -3,7 +3,7 @@ import QRCode from 'qrcode';
 
 const port = Number(process.env.PORT ?? 3000);
 if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('PORT must be an integer from 0 to 65535');
-const server = createAppServer({ port, host: '0.0.0.0', dev: process.argv.includes('--dev') });
+const server = createAppServer({ port, host: '0.0.0.0', dev: process.argv.includes('--dev'), clientIpHeader: process.env.CLIENT_IP_HEADER });
 try {
   const actualPort = await server.listen();
   console.log(`Werewolf is running at http://localhost:${actualPort}`);

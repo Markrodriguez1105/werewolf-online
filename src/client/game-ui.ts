@@ -57,6 +57,9 @@ export function seatLayout(count: number): { x: number; y: number; tilt: number 
   return seats.slice(0, count).map(([x, y], i) => ({ x, y, tilt: [-5, 2, 5, -3][i % 4] }));
 }
 
+// shortcut: treats https as online and http as local Wi-Fi; revisit if the game is ever hosted publicly over plain http.
+export const isOnline = (url: string) => url.startsWith('https:');
+
 export function inviteUrl(origin: string, lanUrls: string[], code: string): string {
   const current = new URL(origin);
   const local = ['localhost', '127.0.0.1', '[::1]', '0.0.0.0'].includes(current.hostname);
