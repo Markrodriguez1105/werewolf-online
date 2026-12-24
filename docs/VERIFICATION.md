@@ -2,12 +2,13 @@
 
 The redesign changes the client only. The server, game rules and shared protocol are the same as before.
 
-- `npm test`: 55 checks pass, including new ones for seat positions, night hunches and the pack's status line. `npm run build` passes.
+- `npm test`: 58 checks pass, including new ones for seat positions, night hunches, the pack's status line, the infection notice and the last vote's result. `npm run build` passes.
 - WebKit through Playwright, six separate phone-sized players (390 × 844) per game: Classic, No Seer, The Infected Village and The Secret Pact each played through a real server. There were no browser errors.
-- Privacy: only the Seer sees a result, only a converted player is told, and no hidden role appears in any update sent to another phone. A night hunch sends no message. Every role has the same dock height and the same moon seal at night.
+- Privacy: only the Seer sees a result, only a converted player is told, and no hidden role appears in any update sent to another phone. A night hunch sends no message. At night every role has the same moon seal and, before a card is chosen, the same dock height, with short or 20-character names. Peeking never changes the height. A long name on the button can still make a dock taller, for any role.
 - Holding your card: it turns face down again on release, when the finger slides off, and when the app loses focus. It also works from the keyboard. The larger private card closes when the phase changes.
 - Sixteen players, with some 20-character names: no overlapping cards or names at 360 × 640, 390 × 844, 768 × 1024, 1440 × 900 and 844 × 390, and every card is at least 44px wide and tall. The home screen was also checked at 320px.
-- Offline players are marked in the lobby and during play, and the host can remove them in the lobby. Wrong room codes, duplicate names, refreshes, host transfer, rematch and ending a match were also checked.
+- Exact room states were also shown at 360 × 640, 375 × 667, 390 × 664 and 390 × 844: with 6, 7, 8, 9 and 16 players no name is hidden by your own card, and every offline player can be removed in the lobby.
+- Offline players are named in the lobby, at the reveal and on the table. They are not marked at a dawn with deaths or on the ending. Wrong room codes, duplicate names, refreshes, host transfer, rematch and ending a match were also checked.
 - Text contrast was measured against the rendered background in a Classic game, from home to a village win. Everything measured is at least 4.5:1.
 
 Not tested: physical phones, Chrome, Firefox and screen readers. Google Chrome closes by itself after about 30 seconds under Playwright on this Mac, so WebKit was used.

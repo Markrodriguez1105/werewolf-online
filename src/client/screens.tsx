@@ -1,13 +1,13 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import type { Action, JoinPayload, PlayerView, RoomView, WolfAction } from '../shared/protocol.ts';
 import { MODE_DETAILS, roleDeck } from '../shared/modes.ts';
-import { eligibleTargets, hunchTargets, packLine, seatLayout } from './game-ui.ts';
+import { eligibleTargets, hunchTargets, lastVerdict, packLine, seatLayout } from './game-ui.ts';
 import { ROLES, RoleCard } from './cards.tsx';
 import { Candle, Dock, PlayerCard, Scene, Seal, Seats, useHideOnBlur } from './table.tsx';
 
 export type Panel = 'menu' | 'rules' | 'share' | 'settings' | 'role';
 export type Act = (action: Action, label?: string) => Promise<boolean>;
-type ScreenProps = { room: RoomView; disabled: boolean; action: Act; openPanel: (panel: Panel) => void };
+type ScreenProps = { room: RoomView; newlyInfected: boolean; disabled: boolean; action: Act; openPanel: (panel: Panel) => void };
 
 export function Home({ disabled, banner, onRules, onJoin }: { disabled: boolean; banner: ReactNode; onRules: () => void; onJoin: (payload: JoinPayload, create: boolean) => Promise<boolean> }) {
   const initialCode = new URLSearchParams(window.location.search).get('room')?.toUpperCase() || '';
@@ -76,12 +76,12 @@ export function Lobby({ room, disabled, action, openPanel }: ScreenProps) {
       <div className="room-code"><p>Room code</p><strong>{room.code}</strong><button className="button outline" onClick={() => openPanel('share')}>Invite players</button></div>
       <div className="table">
         <ul aria-label="Players">{others.map((player, i) => <li className="seat" key={player.id} style={{ left: `${seats[i].x}%`, top: `${seats[i].y}%`, rotate: `${seats[i].tilt / 2}deg` }}>
-          <div className={`place-card ${player.connected ? '' : 'away'}`}>
-            <strong>{player.name}</strong>
-            {!player.connected ? <small>Offline</small> : player.id === room.hostId && <small>Host</small>}
-            {player.connected && player.ready && <><Seal kind="ready" /><span className="sr-only">Ready</span></>}
-          </div>
-          {!player.connected && host && <button className="remove-seat" disabled={disabled} onClick={() => action({ type: 'remove', playerId: player.id })} aria-label={`Remove ${player.name}`}>Remove</button>}
+          {!player.connected && host ? <button className="place-card away" disabled={disabled} onClick={() => action({ type: 'remove', playerId: player.id })} aria-label={`Remove ${player.name}`}><strong>{player.name}</strong><small>Offline</small><small className="remove">Remove</small></button>
+            : <div className={`place-card ${player.connected ? '' : 'away'}`}>
+              <strong>{player.name}</strong>
+              {!player.connected ? <small>Offline</small> : player.id === room.hostId && <small>Host</small>}
+              {player.connected && player.ready && <><Seal kind="ready" /><span className="sr-only">Ready</span></>}
+            </div>}
         </li>)}</ul>
       </div>
     </div>
@@ -104,6 +104,7 @@ export function PactNote({ room }: { room: RoomView }) {
 export function Reveal({ room, disabled, action }: ScreenProps) {
   const [revealed, setRevealed] = useState(false);
   const role = room.ownRole!;
+  const offline = room.players.filter(p => !p.connected).map(p => p.name);
   useHideOnBlur(() => setRevealed(false));
   return <>
     <div className="reveal-table">
@@ -112,6 +113,7 @@ export function Reveal({ room, disabled, action }: ScreenProps) {
         : <div className="reveal-text"><h2>{room.hasAcknowledged ? 'Your secret is safe' : 'Tap to turn it over'}</h2><p>Make sure nobody else can see your screen.</p></div>}
     </div>
     <section className="dock dock-plain" aria-label="Your card">
+      {offline.length > 0 && <p role="status">{listed(offline)} {offline.length === 1 ? 'is' : 'are'} offline.</p>}
       <p>{revealed ? 'Tap the card again to hide it' : room.hasAcknowledged ? 'The night begins when everyone has seen their card' : 'Look at your card before you continue'}</p>
       <button className="button" disabled={disabled || room.hasAcknowledged} onClick={() => { setRevealed(false); void action({ type: 'acknowledge' }, 'Sealing your secret…'); }}>{room.hasAcknowledged ? 'Waiting for the village' : 'I know my role'}</button>
     </section>
@@ -136,6 +138,12 @@ function Watching({ room, tall }: { room: RoomView; tall?: boolean }) {
   return <Dock role={room.ownRole} out tall={tall} title="Your story has ended" note="Watch the rest of the game, but keep what you know to yourself." />;
 }
 
+/** Tells every phone who the village just sent away. */
+function Verdict({ room }: { room: RoomView }) {
+  const verdict = room.phase === 'night' && lastVerdict(room);
+  return verdict ? <p className="verdict" role="status">{verdict}</p> : null;
+}
+
 export function Night({ room, disabled, action }: ScreenProps) {
   const self = room.players.find(p => p.id === room.youId)!;
   const others = room.players.filter(p => p.id !== room.youId);
@@ -146,7 +154,7 @@ export function Night({ room, disabled, action }: ScreenProps) {
   const [selected, setSelected] = useState(room.ownTarget || '');
   const [hunch, setHunch] = useState('');
   const [kind, setKind] = useState<WolfAction>(room.ownWolfAction || 'kill');
-  if (!self.alive) return <><Seats players={others} lit /><Watching room={room} tall={tall} /></>;
+  if (!self.alive) return <><Verdict room={room} /><Seats players={others} lit /><Watching room={room} tall={tall} /></>;
   if (room.phase === 'witch' && room.witch) return <WitchNight room={room} disabled={disabled} action={action} others={others} />;
 
   const guessing = hunches.length > 0;
@@ -159,13 +167,14 @@ export function Night({ room, disabled, action }: ScreenProps) {
   const label = !targets.length ? 'Nobody to choose' : !selected ? 'Tap a card' : unchanged ? 'Saved' : saved ? `Change to ${infecting ? 'infect ' : ''}${nameOf(selected)}` : `${verb} ${nameOf(selected)}`;
   const title = guessing ? room.phase === 'witch' ? 'The night goes on' : 'Who do you suspect?' : wolf ? 'Choose your prey' : room.ownRole === 'seer' ? 'Whose card will you check?' : 'Who will you protect?';
   const forbidden = room.forbiddenGuardTarget && nameOf(room.forbiddenGuardTarget);
-  const hint = guessing ? 'Just a private hunch. It changes nothing.' : room.ownRole === 'seer' ? 'You’ll learn the answer at dawn.' : forbidden ? `Not yourself, and not ${forbidden} again tonight.` : 'Anyone but yourself.';
+  const hint = guessing ? 'Just a private hunch. It changes nothing.' : room.ownRole === 'seer' ? 'You’ll learn the answer at dawn.' : forbidden ? `Not yourself, or ${forbidden} again.` : 'Anyone but yourself.';
   const note = <><p {...(saved ? { role: 'status' } : {})}>{saved ? `Saved: ${nameOf(saved)}. ` : ''}{wolf && !guessing ? packLine(room) : saved ? SAVED : hint}</p></>;
   function submit() {
     if (guessing) setHunch(selected);
     else void action({ type: 'night', targetId: selected, ...(wolf ? { kind } : {}) }, 'Sending your choice…');
   }
   return <>
+    <Verdict room={room} />
     <Seats players={others} lit choice={{ targets, selectedId: selected, seal: 'moon', label: 'Choose your night target', disabled, onSelect: setSelected }} />
     <Dock role={room.ownRole} tall={tall} title={title} note={note} secrets={<Secrets room={room} />}>
       {wolf && !guessing && infected && <div className="button-row toggles" role="radiogroup" aria-label="Pack action">
@@ -194,17 +203,17 @@ function WitchNight({ room, disabled, action, others }: { room: RoomView; disabl
   const label = poisoning && !target ? 'Tap a card to poison' : unchanged ? 'Saved' : heal && poisoning ? 'Use both potions' : heal ? `Save ${victimName}` : poisoning ? `Poison ${poisonName}` : 'Keep my potions';
   return <>
     <Seats players={others} lit choice={{ targets: eligibleTargets(room), selectedId: poisonTargetId || '', seal: 'moon', label: 'Choose who to poison', disabled, onSelect: id => { setTarget(id); setPoisoning(true); } }} />
-    <Dock role={room.ownRole} tall title={!victim ? 'No victim tonight' : `The wolves chose ${victim.id === room.youId ? 'you' : victim.name}`} note={<p {...(witch.choice ? { role: 'status' } : {})}>{witch.choice ? `Saved. ${SAVED}` : 'Each potion works once per game.'}</p>} secrets={<Secrets room={room} />}>
+    <Dock role={room.ownRole} tall title={!victim ? 'No victim tonight' : `The wolves chose ${victim.id === room.youId ? 'you' : victim.name}`} note={<p {...(witch.choice ? { role: 'status' } : {})}>{witch.choice ? 'Saved. You can still change it.' : 'Each works once per game.'}</p>} secrets={<Secrets room={room} />}>
       <div className="button-row toggles">
-        <button className="toggle" aria-pressed={heal} disabled={disabled || !witch.healAvailable || !victim} onClick={() => setHeal(!heal)}><Bottle colour="#58a878" /><span>{!witch.healAvailable ? 'Healing used' : victim ? `Save ${victimName}` : 'Nobody to save'}</span></button>
-        <button className="toggle" aria-pressed={poisoning} disabled={disabled || !witch.killAvailable} onClick={() => setPoisoning(!poisoning)}><Bottle colour="#a35bb5" /><span>{!witch.killAvailable ? 'Poison used' : poisoning && poisonName ? `Poison ${poisonName}` : 'Poison'}</span></button>
+        <button className="toggle" aria-pressed={heal} disabled={disabled || !witch.healAvailable || !victim} onClick={() => setHeal(!heal)}><Bottle colour="#58a878" /><span>{!witch.healAvailable ? 'Healing used' : victim ? 'Save' : 'Nobody to save'}</span></button>
+        <button className="toggle" aria-pressed={poisoning} disabled={disabled || !witch.killAvailable} onClick={() => setPoisoning(!poisoning)}><Bottle colour="#a35bb5" /><span>{!witch.killAvailable ? 'Poison used' : 'Poison'}</span></button>
       </div>
       <button className="button" disabled={disabled || unchanged || (poisoning && !target)} onClick={() => action({ type: 'witch', choice: { heal, poisonTargetId } }, 'Saving your potion choices…')}>{label}</button>
     </Dock>
   </>;
 }
 
-export function Day({ room, disabled, action }: ScreenProps) {
+export function Day({ room, newlyInfected, disabled, action }: ScreenProps) {
   const self = room.players.find(p => p.id === room.youId)!;
   const others = room.players.filter(p => p.id !== room.youId);
   const host = room.hostId === room.youId;
@@ -216,12 +225,13 @@ export function Day({ room, disabled, action }: ScreenProps) {
     const result = room.investigations.find(i => i.round === room.round);
     const checked = result && room.players.find(p => p.id === result.targetId)?.name;
     const news = !dead.length ? 'Everyone made it to dawn' : dead.length === 1 ? `${dead[0].name} was ${dead[0].role === 'werewolf' || dead[0].role === 'villager' ? 'a' : 'the'} ${dead[0].role ? ROLES[dead[0].role].name : 'player'}` : `${dead.length} seats are empty`;
-    const privateNews = result || room.wasInfected;
+    const converted = newlyInfected && self.alive;
+    const privateNews = result || converted;
     return <>
       {dead.length ? <div className="reveal-table dawn"><h2>{listed(dead.map(p => p.name))} didn’t make it to dawn</h2><div className={`fallen fallen-${Math.min(dead.length, 3)}`}>{dead.map(p => <figure key={p.id}><div className="big-card"><RoleCard role={p.role} named /></div>{dead.length > 1 && <figcaption>{p.name}</figcaption>}</figure>)}</div></div>
         : <Seats players={others} lit={false} />}
       <Dock role={room.ownRole} out={!self.alive} title={privateNews ? 'Only you can see this' : news} secrets={secrets}
-        note={privateNews ? <div className="note">{room.wasInfected && <><strong>You are now a Werewolf.</strong><p>You win with the wolves.</p></>}{result && <strong>{checked} {result.isWolf ? 'is a Werewolf.' : 'is not a Werewolf.'}</strong>}{!dead.length && <p>Everyone made it to dawn.</p>}</div> : <p>{dead.length ? 'Those still living must decide what to do next.' : 'The reason stays a secret.'}</p>}>
+        note={privateNews ? <div className="note">{converted && <><strong>You are now a Werewolf.</strong><p>You win with the wolves.</p></>}{result && <strong>{checked} {result.isWolf ? 'is a Werewolf.' : 'is not a Werewolf.'}</strong>}{!dead.length && <p>Everyone made it to dawn.</p>}</div> : <p>{dead.length ? 'Those still living must decide what to do next.' : 'The reason stays a secret.'}</p>}>
         {host && <button className="button" disabled={disabled} onClick={() => action({ type: 'advance' })}>Gather the village</button>}
       </Dock>
     </>;
@@ -239,7 +249,8 @@ export function Day({ room, disabled, action }: ScreenProps) {
   const name = room.players.find(p => p.id === selected)?.name;
   const saved = room.players.find(p => p.id === room.ownTarget)?.name;
   const choice = self.alive ? { targets, selectedId: selected, seal: 'cross' as const, label: 'Choose your vote', disabled, onSelect: setSelected } : undefined;
-  const hint = tied ? 'If it ties again, nobody leaves.' : 'Votes stay secret until everyone has voted.';
+  const rivals = tied && listed([...tied.filter(p => p.id !== room.youId).map(p => p.name), ...(tied.some(p => p.id === room.youId) ? ['you'] : [])]);
+  const hint = tied ? `${tied.length > 3 ? `It’s between ${rivals}. ` : ''}If it ties again, nobody leaves.` : 'Votes stay secret until everyone has voted.';
   return <>
     {tied && tied.length <= 3 ? <div className="reveal-table runoff"><h2>The vote is tied</h2><div className={`fallen fallen-${tied.length}`} {...(choice ? { role: 'radiogroup', 'aria-label': 'Choose your vote' } : {})}>{tied.map(p => <PlayerCard key={p.id} player={p.id === room.youId ? { ...p, name: `${p.name} (you)` } : p} choice={choice} />)}</div></div>
       : <Seats players={others} lit={false} choice={choice} />}

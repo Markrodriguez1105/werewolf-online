@@ -93,7 +93,9 @@ export function Dock({ role, out = false, tall = false, title, note, secrets, ch
   return <section className={`dock ${tall ? 'dock-tall' : ''}`} aria-label="Your hand">
     <OwnCard role={role} out={out} peeking={peeking} setPeeking={setPeeking} />
     <div className="dock-body">
-      {peeking ? <div className="secrets" role="status">{secrets}</div> : <><h2>{title}</h2>{note && <div className="dock-note">{note}</div>}</>}
+      {/* Secrets lie over the hidden text so the table never moves, which would give the role away. */}
+      {peeking && <div className="secrets" role="status">{secrets}</div>}
+      <div className={peeking ? 'covered' : ''}><h2>{title}</h2>{note && <div className="dock-note">{note}</div>}</div>
       <div className={`dock-actions ${peeking ? 'covered' : ''}`}>{children}</div>
     </div>
   </section>;

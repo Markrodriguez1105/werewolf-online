@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { eligibleTargets, hunchTargets, inviteUrl, moderatorNarration, packLine, parseSession, seatLayout } from '../src/client/game-ui.ts';
+import { eligibleTargets, hunchTargets, infectedRound, inviteUrl, lastVerdict, moderatorNarration, packLine, parseSession, seatLayout } from '../src/client/game-ui.ts';
+import { createGame, submitVote, viewForPlayer } from '../src/game/engine.ts';
 import { DEFAULT_SETTINGS, type RoomView } from '../src/shared/protocol.ts';
 
 const room = (overrides: Partial<RoomView> = {}): RoomView => ({
@@ -96,4 +97,30 @@ test('the pack line reports living packmates and their choices', () => {
   assert.equal(packLine(wolf()), 'Bea is still choosing. You must all agree.');
   assert.equal(packLine(wolf({ wolfSelections: { b: 'c' }, wolfActionSelections: { b: 'kill' } })), 'Bea chose Cal. You must all agree.');
   assert.equal(packLine(wolf({ wolfSelections: { b: 'c' }, wolfActionSelections: { b: 'infect' } })), 'Bea chose to infect Cal. You must all agree.');
+});
+
+test('seats above your own card leave room for a long name', () => {
+  // Your card reaches 32% across; a name can be 29% wide.
+  for (const count of [5, 6, 7]) for (const seat of seatLayout(count)) assert.ok(seat.y < 75 || seat.x - 14.5 >= 32, `${count} others`);
+});
+
+test('the infection notice belongs to the first dawn only', () => {
+  assert.equal(infectedRound(room({ round: 1 }), '1'), null);
+  assert.equal(infectedRound(room({ round: 1, wasInfected: true }), null), '1');
+  assert.equal(infectedRound(room({ round: 3, wasInfected: true }), '1'), '1');
+});
+
+test('the night opens with the result of the last vote', () => {
+  const players = ['a', 'b', 'c', 'd', 'e', 'f'].map(id => ({ id, name: id.toUpperCase(), connected: true, ready: true }));
+  const play = (ballots: string[][]) => {
+    const game = createGame(players, DEFAULT_SETTINGS);
+    for (const player of game.players) player.role = player.id === 'f' ? 'werewolf' : 'villager';
+    game.phase = 'vote'; game.round = 1; game.events.push({ id: 99, round: 1, text: 'Voting is open.' });
+    for (const ballot of ballots) ballot.forEach((target, i) => submitVote(game, players[i].id, target));
+    assert.equal(game.phase, 'night');
+    return lastVerdict({ ...room(), ...viewForPlayer(game, 'b') } as RoomView);
+  };
+  assert.equal(play([['b', 'a', 'a', 'a', 'a', 'a']]), 'A was eliminated (villager).');
+  assert.equal(play([['b', 'a', 'a', 'b', 'a', 'b'], ['b', 'a', 'a', 'b', 'a', 'b']]), 'The runoff tied. Nobody was eliminated.');
+  assert.equal(lastVerdict(room({ round: 1, events: [{ id: 1, round: 1, text: 'Night 1 begins.' }] })), '');
 });

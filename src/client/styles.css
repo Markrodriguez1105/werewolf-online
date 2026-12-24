@@ -48,7 +48,8 @@ input::placeholder { color: #686a78; }
 .table { position: relative; flex: 1; min-height: 356px; container-type: size; --card-height: min(26cqw, 22cqh); }
 .crowded .table, .table.crowded { --card-height: min(26cqw, 17.5cqh); }
 /* Leaves room for the bottom row's names above your own card. */
-.table.crowded { margin-bottom: 30px; }
+.table.crowded { margin-bottom: 36px; }
+.verdict { padding: 0 22px 6px; font: 700 17px/1.25 var(--display); text-align: center; }
 .lobby-table .table { min-height: 250px; }
 .seat { position: absolute; translate: -50% -50%; }
 .candle { position: absolute; left: 50%; top: 47%; width: min(120px, 30cqw); translate: -50% -50%; pointer-events: none; }
@@ -82,12 +83,12 @@ input::placeholder { color: #686a78; }
 .dock-plain { display: block; min-height: 0; }
 .dock-plain > * + * { margin-top: 14px; }
 .dock-plain > p { text-align: center; }
-.dock-body { display: flex; flex-direction: column; min-width: 0; }
+.dock-body { position: relative; display: flex; flex-direction: column; min-width: 0; }
 .dock-note { margin-top: 6px; }
 .dock-actions { margin-top: auto; padding-top: 12px; }
 .covered { visibility: hidden; }
-.secrets { display: grid; gap: 6px; }
-.secrets strong { font-family: var(--display); font-size: 18px; line-height: 1.2; }
+.secrets { position: absolute; inset: 0 0 auto; display: grid; gap: 4px; line-height: 1.35; }
+.secrets strong { font-family: var(--display); font-size: 16px; line-height: 1.2; }
 .own-card { align-self: start; margin-top: -44px; padding: 0; border: 0; background: none; color: #c3cbe4; text-align: center; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .own-card .playing-card { rotate: -5deg; }
 .own-card small { display: block; margin-top: 12px; font-size: 13px; }
@@ -157,7 +158,8 @@ input::placeholder { color: #686a78; }
 .place-card small { font-size: 12px; line-height: 1.1; }
 .place-card .seal { right: -8px; bottom: -14px; width: 30px; height: 30px; }
 .away { background: var(--card-out); }
-.remove-seat { position: absolute; left: 50%; top: 100%; translate: -50%; min-height: 44px; padding: 0 8px; border: 0; background: none; font-weight: 600; text-decoration: underline; }
+button.place-card { border-width: 0 0 6px; }
+.place-card .remove { font-weight: 700; text-decoration: underline; }
 .mode-row { display: flex; align-items: center; gap: 14px; padding-bottom: 12px; border-bottom: 1px solid #434b72; }
 .mode-row > div { flex: 1; }
 
@@ -243,6 +245,9 @@ input::placeholder { color: #686a78; }
   .top { min-height: 54px; padding-top: max(6px, env(safe-area-inset-top)); padding-bottom: 4px; }
   .dock { min-height: 196px; padding-block: 12px calc(14px + env(safe-area-inset-bottom)); }
   .dock-tall { min-height: 250px; }
+  .dock-actions { padding-top: 8px; }
+  .toggles { margin-bottom: 6px; }
+  .toggle { min-height: 48px; padding-block: 3px; }
   .dock-plain { min-height: 0; }
 }
 

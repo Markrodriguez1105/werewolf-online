@@ -34,13 +34,25 @@ export function packLine(view: RoomView): string {
   return `${choices.join(' ')} You must all agree.`;
 }
 
-// Card centres as percentages of the table. Up to 7 others sit in a ring; more use a 4 × 4 grid.
+// The server repeats wasInfected all game, so remember the round it first appeared. Pass the stored round back in.
+export function infectedRound(view: RoomView, stored: string | null): string | null {
+  return view.wasInfected ? stored ?? String(view.round) : null;
+}
+
+/** What the last vote decided, for the start of the next night. */
+export function lastVerdict(view: RoomView): string {
+  const day = view.events.filter(event => event.round === view.round - 1);
+  const vote = day.findIndex(event => event.text === 'Voting is open.');
+  return vote < 0 ? '' : day.slice(vote + 1).filter(event => !event.text.includes('A runoff begins')).map(event => event.text).join(' ');
+}
+
+// Card centres as percentages of the table. Up to 7 others sit in a ring, clear of your own card at the bottom left; more use a 4 × 4 grid.
 export function seatLayout(count: number): { x: number; y: number; tilt: number }[] {
   const corners = [[19, 18], [81, 18], [15, 47], [85, 47]];
   const columns = [12, 37, 63, 88], rows = [11, 36, 61, 86];
   const seats = count <= 5 ? [...corners, [50, 80]]
-    : count === 6 ? [...corners, [25, 80], [75, 80]]
-    : count === 7 ? [corners[0], [50, 12], ...corners.slice(1), [25, 80], [75, 80]]
+    : count === 6 ? [...corners, [47, 80], [82, 80]]
+    : count === 7 ? [corners[0], [50, 12], ...corners.slice(1), [47, 80], [82, 80]]
     : rows.flatMap(y => columns.map(x => [x, y]));
   return seats.slice(0, count).map(([x, y], i) => ({ x, y, tilt: [-5, 2, 5, -3][i % 4] }));
 }

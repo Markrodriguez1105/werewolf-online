@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { io, type Socket } from 'socket.io-client';
 import type { Action, ClientToServerEvents, JoinPayload, Reply, RoomView, ServerToClientEvents, Session } from '../shared/protocol.ts';
-import { parseSession } from './game-ui.ts';
+import { infectedRound, parseSession } from './game-ui.ts';
 import { GameSettings, InviteSheet, MyCard, Rules, Sheet, Story } from './panels.tsx';
 import { Day, Ended, Home, Lobby, Night, Reveal, type Panel } from './screens.tsx';
 import { Scene } from './table.tsx';
 
 const SESSION_KEY = 'werewolf.session';
+const INFECTED_KEY = 'werewolf.infected';
 type GameSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
 type RequestEvent = 'room:create' | 'room:join' | 'room:resume' | 'room:action';
 class ServerReplyError extends Error {}
@@ -20,6 +21,15 @@ function saveSession(session: Session | null) {
     if (session) localStorage.setItem(SESSION_KEY, JSON.stringify(session));
     else localStorage.removeItem(SESSION_KEY);
   } catch { /* The current socket still works when browser storage is unavailable. */ }
+}
+
+function rememberInfection(view: RoomView) {
+  try {
+    const round = infectedRound(view, sessionStorage.getItem(INFECTED_KEY));
+    if (round) sessionStorage.setItem(INFECTED_KEY, round);
+    else sessionStorage.removeItem(INFECTED_KEY);
+    return round;
+  } catch { return null; } // Without storage, holding your card still tells you.
 }
 
 function ask(socket: GameSocket, event: RequestEvent, payload: JoinPayload | Action | Session): Promise<Reply> {
@@ -43,6 +53,7 @@ export function App() {
   const [socket] = useState<GameSocket>(() => io({ autoConnect: false }));
   const sessionRef = useRef<Session | null>(storedSession());
   const [room, setRoom] = useState<RoomView | null>(null);
+  const [infected, setInfected] = useState<string | null>(null);
   const [connected, setConnected] = useState(false);
   const [pending, setPending] = useState('');
   const [error, setError] = useState('');
@@ -70,7 +81,7 @@ export function App() {
         }
       } finally { if (active) setPending(''); }
     };
-    const state = (view: RoomView) => { if (active) { setRoom(view); setLanUrls(view.lanUrls); } };
+    const state = (view: RoomView) => { if (active) { setRoom(view); setInfected(rememberInfection(view)); setLanUrls(view.lanUrls); } };
     const disconnect = () => { if (active) { setConnected(false); setModal(null); } };
     const connectError = () => { if (active) { setConnected(false); setError('Cannot reach the game server. Make sure the host is running and you are on the same Wi-Fi.'); } };
     socket.on('connect', connect);
@@ -129,7 +140,8 @@ export function App() {
   const banner = <>
     {!connected && <div className="banner" role="status"><p>Connecting to the village…</p><button className="link" onClick={() => socket.connect()}>Retry</button></div>}
     {error && <div className="banner banner-error" role="alert"><p>{error}</p><button aria-label="Dismiss error" className="close-button" onClick={() => setError('')}>×</button></div>}
-    {pending && <p className="pending" role="status">{pending}</p>}
+    {/* Only real roles send a night action, so a visible message would give them away. */}
+    {pending && room?.phase !== 'night' && room?.phase !== 'witch' && <p className="pending" role="status">{pending}</p>}
     {sessionRef.current && connected && !room && !pending && <div className="banner"><p>You have a seat saved.</p><button className="link" onClick={() => { socket.disconnect(); socket.connect(); }}>Rejoin saved seat</button></div>}
   </>;
   const panel = modal && <Sheet key={modal} title={modal === 'rules' ? 'How to play' : modal === 'share' ? 'Invite players' : modal === 'settings' ? 'Set up the game' : modal === 'role' ? 'Your card' : 'Village story'} onClose={() => setModal(null)}>
@@ -152,7 +164,7 @@ export function App() {
     <Scene day={day} title={title} time={phase === 'morning' ? '' : time} seconds={seconds} lowTime={seconds !== null && seconds <= 10} onMenu={() => setModal('menu')}>
       {banner}
       {/* The key drops every unsent choice when the phase or ballot changes. */}
-      <Screen key={`${phase}-${round}-${room.runoffCandidates?.join() ?? ''}`} room={room} disabled={disabled} action={action} openPanel={setModal} />
+      <Screen key={`${phase}-${round}-${room.runoffCandidates?.join() ?? ''}`} room={room} newlyInfected={infected === String(round)} disabled={disabled} action={action} openPanel={setModal} />
     </Scene>
     {panel}
   </>;
