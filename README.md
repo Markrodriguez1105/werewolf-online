@@ -89,4 +89,4 @@ Features were developed by separate agents in separate branches and Git worktree
 | `feature/game-modes-network` | Mode and action validation, private multiplayer payloads |
 | `feature/game-modes-ui` | Mode picker, new role cards, private instructions and moderator narration |
 
-Card styling follows the supplied design reference: white faces, thin borders, angular copper line art, compact role titles, and black backs. Role illustrations are original SVG artwork included in the application.
+The game is played on a card table: other players are cards around a candle, your own card stays face down in the corner until you hold it, and the table turns from candlelight to daylight with the phases. Headings use Libre Bodoni (OFL-1.1), bundled with the app so it works offline. Role illustrations and the table are original SVG artwork included in the application.
