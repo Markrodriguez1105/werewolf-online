@@ -155,7 +155,7 @@ export function App() {
 
       {!room ? <Home disabled={disabled} lanUrls={lanUrls} onRules={() => setModal('rules')} onJoin={(payload, create) => request(create ? 'room:create' : 'room:join', payload, create ? 'Creating your village…' : 'Joining the village…')} /> : <>
         <div className="room-title-row">
-          <div><p className="eyebrow">{room.phase === 'lobby' ? 'The gathering' : `Round ${room.round} · ${room.phase === 'ended' ? 'The reveal' : room.phase === 'reveal' ? 'Your secret' : room.phase === 'vote' ? 'The verdict' : room.phase === 'night' ? 'After dark' : 'In the village'}`}</p><h1>{room.phase === 'lobby' ? 'A village is forming.' : phaseTitle(room)}</h1></div>
+          <div><p className="eyebrow">{room.phase === 'lobby' ? 'The gathering' : `Round ${room.round} · ${room.phase === 'ended' ? 'The reveal' : room.phase === 'reveal' ? 'Your secret' : room.phase === 'vote' ? 'The verdict' : room.phase === 'night' || room.phase === 'witch' ? 'After dark' : 'In the village'}`}</p><h1>{room.phase === 'lobby' ? 'A village is forming.' : phaseTitle(room)}</h1></div>
           <button className="room-code-button" onClick={() => setModal('share')} aria-label={`Share room ${room.code}`}><span>Room code</span><strong>{room.code}</strong></button>
         </div>
         <div className="room-grid">
