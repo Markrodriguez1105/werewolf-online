@@ -45,12 +45,13 @@ input::placeholder { color: #686a78; }
 .countdown { font-size: 27px; font-variant-numeric: tabular-nums; }
 .time-low { text-decoration: underline 3px; text-underline-offset: 5px; }
 .menu-button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 2px solid #aebbe0; border-radius: 50%; background: var(--dock); color: var(--button); }
-.table { position: relative; flex: 1; min-height: 356px; container-type: size; --card-height: min(26cqw, 22cqh); }
+/* Chrome reads cqh as 0 when a size container's flex-basis is 0, so the basis must match min-height. */
+.table { position: relative; flex: 1 0 356px; min-height: 356px; container-type: size; --card-height: min(26cqw, 22cqh); }
 .crowded .table, .table.crowded { --card-height: min(26cqw, 17.5cqh); }
 /* Leaves room for the bottom row's names above your own card. */
 .table.crowded { margin-bottom: 36px; }
 .verdict { padding: 0 22px 6px; font: 700 17px/1.25 var(--display); text-align: center; }
-.lobby-table .table { min-height: 250px; }
+.lobby-table .table { flex-basis: 250px; min-height: 250px; }
 .seat { position: absolute; translate: -50% -50%; }
 .candle { position: absolute; left: 50%; top: 47%; width: min(120px, 30cqw); translate: -50% -50%; pointer-events: none; }
 .candle-corner { left: 88%; top: 86%; width: 21cqw; }
