@@ -156,3 +156,11 @@ test('home and rules mention Wi-Fi only for games hosted on a local network', t 
   assert.match(render('http://192.168.1.8:3000/?room=ABCDEF'), /Join your host’s Wi-Fi/);
   assert.match(render('http://192.168.1.8:3000/'), /Hosting from this computer/);
 });
+
+// Catches the creator credit going missing or linking to the wrong profile.
+test('home credits the creator with a link to their profile', t => {
+  t.after(() => { delete (globalThis as { window?: unknown }).window; });
+  Object.assign(globalThis, { window: { location: new URL('https://werewolf.example/') } });
+  const home = renderToStaticMarkup(createElement(Home, { disabled: false, banner: null, onRules() {}, onJoin: async () => true }));
+  assert.match(home, /Created by <a [^>]*href="https:\/\/www\.facebook\.com\/markanthonyamicanrodriguez\.05"[^>]*>Mark Anthony Rodriguez<\/a>/);
+});

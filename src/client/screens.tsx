@@ -50,6 +50,7 @@ export function Home({ disabled, banner, onRules, onJoin }: { disabled: boolean;
       <button className="button outline" type="button" onClick={() => setJoining(true)}>Join a game</button>
       <p>6 to 16 players, one phone each{online ? '' : ', same Wi-Fi'}</p>
       <button className="link" type="button" onClick={onRules}>How to play</button>
+      <p className="footnote">Created by <a className="link" href="https://www.facebook.com/markanthonyamicanrodriguez.05" target="_blank" rel="noreferrer">Mark Anthony Rodriguez</a></p>
     </form>
   </Scene>;
 }
