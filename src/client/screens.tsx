@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import type { Action, JoinPayload, PlayerView, RoomView, WolfAction } from '../shared/protocol.ts';
 import { MODE_DETAILS, roleDeck } from '../shared/modes.ts';
 import { eligibleTargets, hunchTargets, lastVerdict, packLine, seatLayout } from './game-ui.ts';
@@ -55,6 +55,16 @@ export function Home({ disabled, banner, onRules, onJoin }: { disabled: boolean;
 
 const listed = (names: string[]) => names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
 
+/** Names offline players on screens that do not show the whole table. */
+function OfflineNote({ room }: { room: RoomView }) {
+  const names = room.players.filter(p => !p.connected && p.id !== room.youId).map(p => p.name);
+  return names.length ? <p role="status">{listed(names)} {names.length === 1 ? 'is' : 'are'} offline.</p> : null;
+}
+
+const hostName = (room: RoomView) => room.players.find(p => p.id === room.hostId)?.name ?? 'the host';
+/** Long labels shrink to two lines, so the button and the dock keep their height. */
+const buttonClass = (label: string) => label.length > 20 ? 'button long' : 'button';
+
 export function Lobby({ room, disabled, action, openPanel }: ScreenProps) {
   const self = room.players.find(p => p.id === room.youId)!;
   const others = room.players.filter(p => p.id !== room.youId);
@@ -104,7 +114,6 @@ export function PactNote({ room }: { room: RoomView }) {
 export function Reveal({ room, disabled, action }: ScreenProps) {
   const [revealed, setRevealed] = useState(false);
   const role = room.ownRole!;
-  const offline = room.players.filter(p => !p.connected).map(p => p.name);
   useHideOnBlur(() => setRevealed(false));
   return <>
     <div className="reveal-table">
@@ -113,7 +122,7 @@ export function Reveal({ room, disabled, action }: ScreenProps) {
         : <div className="reveal-text"><h2>{room.hasAcknowledged ? 'Your secret is safe' : 'Tap to turn it over'}</h2><p>Make sure nobody else can see your screen.</p></div>}
     </div>
     <section className="dock dock-plain" aria-label="Your card">
-      {offline.length > 0 && <p role="status">{listed(offline)} {offline.length === 1 ? 'is' : 'are'} offline.</p>}
+      <OfflineNote room={room} />
       <p>{revealed ? 'Tap the card again to hide it' : room.hasAcknowledged ? 'The night begins when everyone has seen their card' : 'Look at your card before you continue'}</p>
       <button className="button" disabled={disabled || room.hasAcknowledged} onClick={() => { setRevealed(false); void action({ type: 'acknowledge' }, 'Sealing your secret…'); }}>{room.hasAcknowledged ? 'Waiting for the village' : 'I know my role'}</button>
     </section>
@@ -132,7 +141,7 @@ export function Secrets({ room }: { room: RoomView }) {
   </>;
 }
 
-const SAVED = 'You can change it until time runs out.';
+const SAVED = 'You can still change it.';
 
 function Watching({ room, tall }: { room: RoomView; tall?: boolean }) {
   return <Dock role={room.ownRole} out tall={tall} title="Your story has ended" note="Watch the rest of the game, but keep what you know to yourself." />;
@@ -181,7 +190,7 @@ export function Night({ room, disabled, action }: ScreenProps) {
         <button className="toggle" role="radio" aria-checked={kind === 'kill'} disabled={disabled} onClick={() => setKind('kill')}>Kill</button>
         <button className="toggle" role="radio" aria-checked={kind === 'infect'} disabled={disabled || !room.infectionAvailable} onClick={() => setKind('infect')}>Infect<small>{room.infectionAvailable ? 'Villagers only, one try' : 'Already used'}</small></button>
       </div>}
-      <button className="button" disabled={disabled || unchanged || !targets.some(p => p.id === selected)} onClick={submit}>{label}</button>
+      <button className={buttonClass(label)} disabled={disabled || unchanged || !targets.some(p => p.id === selected)} onClick={submit}>{label}</button>
     </Dock>
   </>;
 }
@@ -203,12 +212,12 @@ function WitchNight({ room, disabled, action, others }: { room: RoomView; disabl
   const label = poisoning && !target ? 'Tap a card to poison' : unchanged ? 'Saved' : heal && poisoning ? 'Use both potions' : heal ? `Save ${victimName}` : poisoning ? `Poison ${poisonName}` : 'Keep my potions';
   return <>
     <Seats players={others} lit choice={{ targets: eligibleTargets(room), selectedId: poisonTargetId || '', seal: 'moon', label: 'Choose who to poison', disabled, onSelect: id => { setTarget(id); setPoisoning(true); } }} />
-    <Dock role={room.ownRole} tall title={!victim ? 'No victim tonight' : `The wolves chose ${victim.id === room.youId ? 'you' : victim.name}`} note={<p {...(witch.choice ? { role: 'status' } : {})}>{witch.choice ? 'Saved. You can still change it.' : 'Each works once per game.'}</p>} secrets={<Secrets room={room} />}>
+    <Dock role={room.ownRole} tall title={!victim ? 'No victim tonight' : `The wolves chose ${victim.id === room.youId ? 'you' : victim.name}`} note={<p {...(witch.choice ? { role: 'status' } : {})}>{witch.choice ? `Saved. ${SAVED}` : 'Each works once per game.'}</p>} secrets={<Secrets room={room} />}>
       <div className="button-row toggles">
         <button className="toggle" aria-pressed={heal} disabled={disabled || !witch.healAvailable || !victim} onClick={() => setHeal(!heal)}><Bottle colour="#58a878" /><span>{!witch.healAvailable ? 'Healing used' : victim ? 'Save' : 'Nobody to save'}</span></button>
         <button className="toggle" aria-pressed={poisoning} disabled={disabled || !witch.killAvailable} onClick={() => setPoisoning(!poisoning)}><Bottle colour="#a35bb5" /><span>{!witch.killAvailable ? 'Poison used' : 'Poison'}</span></button>
       </div>
-      <button className="button" disabled={disabled || unchanged || (poisoning && !target)} onClick={() => action({ type: 'witch', choice: { heal, poisonTargetId } }, 'Saving your potion choices…')}>{label}</button>
+      <button className={buttonClass(label)} disabled={disabled || unchanged || (poisoning && !target)} onClick={() => action({ type: 'witch', choice: { heal, poisonTargetId } }, 'Saving your potion choices…')}>{label}</button>
     </Dock>
   </>;
 }
@@ -219,6 +228,9 @@ export function Day({ room, newlyInfected, disabled, action }: ScreenProps) {
   const host = room.hostId === room.youId;
   const [selected, setSelected] = useState(room.ownTarget || '');
   const secrets = <Secrets room={room} />;
+  // This button appears where "Gather the village" just was, so ignore a tap meant for that one.
+  const [settled, setSettled] = useState(false);
+  useEffect(() => { const timer = setTimeout(() => setSettled(true), 1000); return () => clearTimeout(timer); }, []);
 
   if (room.phase === 'morning') {
     const dead = room.lastEliminated.flatMap(id => room.players.find(p => p.id === id) || []);
@@ -228,19 +240,19 @@ export function Day({ room, newlyInfected, disabled, action }: ScreenProps) {
     const converted = newlyInfected && self.alive;
     const privateNews = result || converted;
     return <>
-      {dead.length ? <div className="reveal-table dawn"><h2>{listed(dead.map(p => p.name))} didn’t make it to dawn</h2><div className={`fallen fallen-${Math.min(dead.length, 3)}`}>{dead.map(p => <figure key={p.id}><div className="big-card"><RoleCard role={p.role} named /></div>{dead.length > 1 && <figcaption>{p.name}</figcaption>}</figure>)}</div></div>
+      {dead.length ? <div className="reveal-table dawn"><h2>{dead.length > 1 ? `${dead.length} players` : dead[0].name} didn’t make it to dawn</h2><div className={`fallen fallen-${Math.min(dead.length, 3)}`}>{dead.map(p => <figure key={p.id}><div className="big-card"><RoleCard role={p.role} named /></div>{dead.length > 1 && <figcaption>{p.name}</figcaption>}</figure>)}</div></div>
         : <Seats players={others} lit={false} />}
       <Dock role={room.ownRole} out={!self.alive} title={privateNews ? 'Only you can see this' : news} secrets={secrets}
-        note={privateNews ? <div className="note">{converted && <><strong>You are now a Werewolf.</strong><p>You win with the wolves.</p></>}{result && <strong>{checked} {result.isWolf ? 'is a Werewolf.' : 'is not a Werewolf.'}</strong>}{!dead.length && <p>Everyone made it to dawn.</p>}</div> : <p>{dead.length ? 'Those still living must decide what to do next.' : 'The reason stays a secret.'}</p>}>
-        {host && <button className="button" disabled={disabled} onClick={() => action({ type: 'advance' })}>Gather the village</button>}
+        note={<>{privateNews ? <div className="note">{converted && <><strong>You are now a Werewolf.</strong><p>You win with the wolves.</p></>}{result && <strong>{checked} {result.isWolf ? 'is a Werewolf.' : 'is not a Werewolf.'}</strong>}{!dead.length && <p>Everyone made it to dawn.</p>}</div> : <p>{dead.length ? 'Those still living must decide what to do next.' : 'The reason stays a secret.'}</p>}{dead.length > 0 && <OfflineNote room={room} />}</>}>
+        {host && <button className="button" disabled={disabled} onClick={() => action({ type: 'advance', phase: 'morning' })}>Gather the village</button>}
       </Dock>
     </>;
   }
 
   if (room.phase === 'discussion') return <>
     <Seats players={others} lit={false} />
-    <Dock role={room.ownRole} out={!self.alive} title={self.alive ? 'Someone here is lying' : 'Your story has ended'} note={<p>{self.alive ? 'Talk it out. Who do you suspect, and why?' : 'Listen, but keep what you know to yourself.'}{!host && ' The host can start the vote early.'}</p>} secrets={secrets}>
-      {host && <button className="button" disabled={disabled} onClick={() => action({ type: 'advance' })}>Bring it to a vote</button>}
+    <Dock role={room.ownRole} out={!self.alive} title={self.alive ? 'Someone here is lying' : 'Your story has ended'} note={<p>{self.alive ? 'Talk it out. Who do you suspect, and why?' : 'Listen, but keep what you know to yourself.'}{!host && ` ${hostName(room)} is the host and can start the vote early.`}</p>} secrets={secrets}>
+      {host && <button className="button" disabled={disabled || !settled} onClick={() => action({ type: 'advance', phase: 'discussion' })}>Bring it to a vote</button>}
     </Dock>
   </>;
 
@@ -250,12 +262,13 @@ export function Day({ room, newlyInfected, disabled, action }: ScreenProps) {
   const saved = room.players.find(p => p.id === room.ownTarget)?.name;
   const choice = self.alive ? { targets, selectedId: selected, seal: 'cross' as const, label: 'Choose your vote', disabled, onSelect: setSelected } : undefined;
   const rivals = tied && listed([...tied.filter(p => p.id !== room.youId).map(p => p.name), ...(tied.some(p => p.id === room.youId) ? ['you'] : [])]);
+  const label = !targets.length ? 'Nobody to choose' : !name ? 'Tap a card' : selected === room.ownTarget ? 'Saved' : saved ? `Change to ${name}` : `Vote for ${name}`;
   const hint = tied ? `${tied.length > 3 ? `It’s between ${rivals}. ` : ''}If it ties again, nobody leaves.` : 'Votes stay secret until everyone has voted.';
   return <>
     {tied && tied.length <= 3 ? <div className="reveal-table runoff"><h2>The vote is tied</h2><div className={`fallen fallen-${tied.length}`} {...(choice ? { role: 'radiogroup', 'aria-label': 'Choose your vote' } : {})}>{tied.map(p => <PlayerCard key={p.id} player={p.id === room.youId ? { ...p, name: `${p.name} (you)` } : p} choice={choice} />)}</div></div>
       : <Seats players={others} lit={false} choice={choice} />}
-    {self.alive ? <Dock role={room.ownRole} title={tied ? 'One more vote' : 'Who leaves the village?'} note={<p {...(saved ? { role: 'status' } : {})}>{saved ? `Saved: ${saved}. ${SAVED}` : hint}</p>} secrets={secrets}>
-      <button className="button" disabled={disabled || !targets.some(p => p.id === selected) || selected === room.ownTarget} onClick={() => action({ type: 'vote', targetId: selected }, 'Casting your vote…')}>{!targets.length ? 'Nobody to choose' : !name ? 'Tap a card' : selected === room.ownTarget ? 'Saved' : saved ? `Change to ${name}` : `Vote for ${name}`}</button>
+    {self.alive ? <Dock role={room.ownRole} title={tied ? 'One more vote' : 'Who leaves the village?'} note={<><p {...(saved ? { role: 'status' } : {})}>{saved ? `Saved: ${saved}. ${SAVED}` : hint}</p>{tied && tied.length <= 3 && <OfflineNote room={room} />}</>} secrets={secrets}>
+      <button className={buttonClass(label)} disabled={disabled || !targets.some(p => p.id === selected) || selected === room.ownTarget} onClick={() => action({ type: 'vote', targetId: selected }, 'Casting your vote…')}>{label}</button>
     </Dock> : <Watching room={room} />}
   </>;
 }
@@ -266,12 +279,12 @@ export function Ended({ room, disabled, action }: ScreenProps) {
     <div className="ending">
       <h2>{wolves ? 'The wolves take the village' : 'The village is safe'}</h2>
       <p>{wolves ? 'The wolves equal or outnumber everyone else.' : 'Every werewolf has been eliminated.'}</p>
-      <ul className="final-roles">{room.players.map(p => <li key={p.id} className={p.alive ? '' : 'out'}><RoleCard role={p.role} out={!p.alive} /><strong>{p.name}{p.id === room.youId ? ' (you)' : ''}</strong><span>{p.role ? ROLES[p.role].name : 'Unknown'}</span></li>)}</ul>
+      <ul className="final-roles">{room.players.map(p => <li key={p.id} className={p.alive ? '' : 'out'}><RoleCard role={p.role} out={!p.alive} /><strong>{p.name}{p.id === room.youId ? ' (you)' : ''}</strong><span>{p.role ? ROLES[p.role].name : 'Unknown'}</span>{!p.connected && <span>Offline</span>}</li>)}</ul>
       {room.players.length <= 8 && <Candle lit={wolves} />}
     </div>
     <section className="dock dock-plain" aria-label="Next game">
       <p>Faded cards were eliminated.</p>
-      {room.hostId === room.youId ? <button className="button" disabled={disabled} onClick={() => action({ type: 'rematch' }, 'Preparing the next game…')}>Play another round</button> : <p>Waiting for the host to start another game.</p>}
+      {room.hostId === room.youId ? <button className="button" disabled={disabled} onClick={() => action({ type: 'rematch' }, 'Preparing the next game…')}>Play another round</button> : <p>Waiting for {hostName(room)} to start another game.</p>}
     </section>
   </>;
 }

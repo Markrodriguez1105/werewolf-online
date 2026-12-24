@@ -86,7 +86,7 @@ export type Action =
   | { type: 'night'; targetId: string; kind?: WolfAction }
   | { type: 'witch'; choice: WitchChoice }
   | { type: 'vote'; targetId: string }
-  | { type: 'advance' }
+  | { type: 'advance'; phase: 'morning' | 'discussion' }
   | { type: 'rematch' }
   | { type: 'reset' }
   | { type: 'remove'; playerId: string }

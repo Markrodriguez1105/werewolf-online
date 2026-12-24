@@ -137,14 +137,15 @@ export function App() {
     window.history.replaceState({}, '', window.location.pathname);
   }
 
+  const alert = error && <div className="banner banner-error" role="alert"><p>{error}</p><button aria-label="Dismiss error" className="close-button" onClick={() => setError('')}>×</button></div>;
   const banner = <>
     {!connected && <div className="banner" role="status"><p>Connecting to the village…</p><button className="link" onClick={() => socket.connect()}>Retry</button></div>}
-    {error && <div className="banner banner-error" role="alert"><p>{error}</p><button aria-label="Dismiss error" className="close-button" onClick={() => setError('')}>×</button></div>}
+    {!modal && alert}
     {/* Only real roles send a night action, so a visible message would give them away. */}
     {pending && room?.phase !== 'night' && room?.phase !== 'witch' && <p className="pending" role="status">{pending}</p>}
     {sessionRef.current && connected && !room && !pending && <div className="banner"><p>You have a seat saved.</p><button className="link" onClick={() => { socket.disconnect(); socket.connect(); }}>Rejoin saved seat</button></div>}
   </>;
-  const panel = modal && <Sheet key={modal} title={modal === 'rules' ? 'How to play' : modal === 'share' ? 'Invite players' : modal === 'settings' ? 'Set up the game' : modal === 'role' ? 'Your card' : 'Village story'} onClose={() => setModal(null)}>
+  const panel = modal && <Sheet key={modal} title={modal === 'rules' ? 'How to play' : modal === 'share' ? 'Invite players' : modal === 'settings' ? 'Set up the game' : modal === 'role' ? 'Your card' : 'Village story'} alert={alert} onClose={() => setModal(null)}>
     {modal === 'rules' && <Rules lanUrls={lanUrls} />}
     {modal === 'share' && room && <InviteSheet room={room} />}
     {modal === 'settings' && room && <GameSettings room={room} disabled={disabled} action={action} onClose={() => setModal(null)} />}

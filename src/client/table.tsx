@@ -95,7 +95,7 @@ export function Dock({ role, out = false, tall = false, title, note, secrets, ch
     <div className="dock-body">
       {/* Secrets lie over the hidden text so the table never moves, which would give the role away. */}
       {peeking && <div className="secrets" role="status">{secrets}</div>}
-      <div className={peeking ? 'covered' : ''}><h2>{title}</h2>{note && <div className="dock-note">{note}</div>}</div>
+      <div className={`dock-text ${peeking ? 'covered' : ''}`}><h2>{title}</h2>{note && <div className="dock-note">{note}</div>}</div>
       <div className={`dock-actions ${peeking ? 'covered' : ''}`}>{children}</div>
     </div>
   </section>;

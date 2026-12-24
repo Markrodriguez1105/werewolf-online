@@ -54,8 +54,11 @@ test('six clients complete a protected night, private Seer check, village victor
   assert.equal(host.state!.players.every(p => p.alive), true);
   assert.deepEqual(seer.state!.investigations, [{ round: 1, targetId: wolf.session!.playerId, isWolf: true }]);
   assert.deepEqual(victim.state!.investigations, []);
-  await action(host, { type: 'advance' });
-  await action(host, { type: 'advance' });
+  await action(host, { type: 'advance', phase: 'morning' });
+  // A tap meant for dawn that lands late must not end the discussion.
+  const late: Reply = await host.socket.timeout(1000).emitWithAck('room:action', { type: 'advance', phase: 'morning' });
+  assert.equal(late.ok, false);
+  await action(host, { type: 'advance', phase: 'discussion' });
   await until(() => clients.every(c => c.state?.phase === 'vote'));
   for (const c of clients) await action(c, { type: 'vote', targetId: c === wolf ? victim.session!.playerId : wolf.session!.playerId });
   await until(() => clients.every(c => c.state?.phase === 'ended'));

@@ -122,7 +122,7 @@ test('six ready players start with private roles and cannot bypass night or join
     assert.equal((await emit(client.socket, 'room:action', { type: 'acknowledge' })).ok, true);
   }
   for (const client of clients) await stateWhere(client.states, s => s.phase === 'night');
-  assert.equal((await emit(clients[0].socket, 'room:action', { type: 'advance' })).ok, false);
+  assert.equal((await emit(clients[0].socket, 'room:action', { type: 'advance', phase: 'morning' })).ok, false);
   const extra = await connect();
   assert.equal((await emit(extra.socket, 'room:join', { name: 'Extra', code: host!.code })).ok, false);
 });
@@ -322,7 +322,7 @@ test('Witch choice payloads are validated and visible only to the Witch', { time
   const witch = clients[witchIndex].states.at(-1)!;
   assert.equal(witch.phase, 'witch');
   assert.equal(witch.witch?.attackTargetId, witchId);
-  assert.equal((await emit(clients[0].socket, 'room:action', { type: 'advance' })).ok, false);
+  assert.equal((await emit(clients[0].socket, 'room:action', { type: 'advance', phase: 'morning' })).ok, false);
   for (const choice of [null, {}, { heal: 'yes', poisonTargetId: null }, { heal: false }, { heal: true, poisonTargetId: 12 }, { heal: true, poisonTargetId: 'x'.repeat(65) }, { heal: true, poisonTargetId: null, extra: true }]) {
     assert.equal((await emit(clients[witchIndex].socket, 'room:action', { type: 'witch', choice })).ok, false);
   }

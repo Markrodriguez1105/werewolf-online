@@ -179,7 +179,10 @@ export function createAppServer(options: { port?: number; host?: string; dev?: b
         assert(typeof request.targetId === 'string' && request.targetId.length <= 64, 'Invalid target');
         submitVote(game(), player.id, request.targetId); break;
       case 'advance':
-        host(); assert(['morning', 'discussion'].includes(game().phase), 'Wait for the current phase to finish'); advance(game()); break;
+        host(); assert(['morning', 'discussion'].includes(game().phase), 'Wait for the current phase to finish');
+        // A tap meant for dawn can arrive after dawn ended; it must not skip the discussion.
+        assert(request.phase === game().phase, 'That phase has ended. Review the current phase and try again.');
+        advance(game()); break;
       case 'rematch':
         host(); assert(game().phase === 'ended', 'Finish the game first'); resetLobby(room); break;
       case 'reset':

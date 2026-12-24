@@ -6,10 +6,10 @@ import { inviteUrl, moderatorNarration } from './game-ui.ts';
 import { ROLES, RoleArt, RoleCard } from './cards.tsx';
 import { PactNote, type Act, type Panel } from './screens.tsx';
 
-export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function Sheet({ title, alert, onClose, children }: { title: string; alert: ReactNode; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => { const dialog = ref.current; dialog?.showModal(); dialog?.focus(); return () => dialog?.close(); }, []);
-  return <dialog ref={ref} tabIndex={-1} className="sheet paper" aria-labelledby="sheet-title" onCancel={e => { e.preventDefault(); onClose(); }} onClick={e => { if (e.target === e.currentTarget) onClose(); }}><div className="sheet-body"><header><h2 id="sheet-title">{title}</h2><button className="close-button" aria-label="Close" onClick={onClose}>×</button></header>{children}</div></dialog>;
+  return <dialog ref={ref} tabIndex={-1} className="sheet paper" aria-labelledby="sheet-title" onCancel={e => { e.preventDefault(); onClose(); }} onClick={e => { if (e.target === e.currentTarget) onClose(); }}><div className="sheet-body"><header><h2 id="sheet-title">{title}</h2><button className="close-button" aria-label="Close" onClick={onClose}>×</button></header>{alert}{children}</div></dialog>;
 }
 
 export function ShareRoom({ url, urls, code }: { url: string; urls: string[]; code: string }) {
@@ -77,7 +77,7 @@ export function Story({ room, disabled, action, openPanel, onClose, onLeave }: {
       <button className="button outline" disabled={disabled} onClick={onLeave}>Leave {playing ? 'game' : 'room'}</button>
       {playing && room.phase !== 'ended' && room.hostId === room.youId && <button className="button outline" disabled={disabled} onClick={() => { if (window.confirm('End this match and return everyone to the lobby? Current roles and progress will be discarded.')) void action({ type: 'reset' }, 'Returning to the lobby…').then(ended => { if (ended) onClose(); }); }}>End match</button>}
     </div>
-    {playing && <p className="footnote">Leaving keeps your seat until this match ends.</p>}
+    {playing && <p className="footnote">{room.hostId === room.youId ? 'You are the host.' : `${room.players.find(p => p.id === room.hostId)?.name ?? 'Nobody'} is the host.`} Leaving keeps your seat until this match ends.</p>}
   </div>;
 }
 
