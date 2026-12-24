@@ -15,6 +15,36 @@ export function eligibleTargets(view: RoomView): PlayerView[] {
   });
 }
 
+// Players with nothing to do still get a choice, so no phone looks idle at night. It never leaves the client.
+export function hunchTargets(view: RoomView): PlayerView[] {
+  if (!view.players.find(p => p.id === view.youId)?.alive) return [];
+  const hasAction = view.phase === 'night' ? ['werewolf', 'seer', 'guard'].includes(view.ownRole || '') : view.ownRole === 'witch';
+  if (!['night', 'witch'].includes(view.phase) || hasAction) return [];
+  return view.players.filter(p => p.alive && p.id !== view.youId);
+}
+
+export function packLine(view: RoomView): string {
+  const name = (id?: string) => view.players.find(p => p.id === id)?.name;
+  const pack = view.players.filter(p => p.alive && p.id !== view.youId && view.wolfIds?.includes(p.id));
+  if (!pack.length) return 'You hunt alone.';
+  const choices = pack.map(p => {
+    const target = name(view.wolfSelections?.[p.id]);
+    return target ? `${p.name} chose ${view.wolfActionSelections?.[p.id] === 'infect' ? 'to infect ' : ''}${target}.` : `${p.name} is still choosing.`;
+  });
+  return `${choices.join(' ')} You must all agree.`;
+}
+
+// Card centres as percentages of the table. Up to 7 others sit in a ring; more use a 4 × 4 grid.
+export function seatLayout(count: number): { x: number; y: number; tilt: number }[] {
+  const corners = [[19, 18], [81, 18], [15, 47], [85, 47]];
+  const columns = [12, 37, 63, 88], rows = [11, 36, 61, 86];
+  const seats = count <= 5 ? [...corners, [50, 80]]
+    : count === 6 ? [...corners, [25, 80], [75, 80]]
+    : count === 7 ? [corners[0], [50, 12], ...corners.slice(1), [25, 80], [75, 80]]
+    : rows.flatMap(y => columns.map(x => [x, y]));
+  return seats.slice(0, count).map(([x, y], i) => ({ x, y, tilt: [-5, 2, 5, -3][i % 4] }));
+}
+
 export function inviteUrl(origin: string, lanUrls: string[], code: string): string {
   const current = new URL(origin);
   const local = ['localhost', '127.0.0.1', '[::1]', '0.0.0.0'].includes(current.hostname);

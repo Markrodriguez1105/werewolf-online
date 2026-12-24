@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { eligibleTargets, inviteUrl, parseSession, moderatorNarration } from '../src/client/game-ui.ts';
+import { eligibleTargets, hunchTargets, inviteUrl, moderatorNarration, packLine, parseSession, seatLayout } from '../src/client/game-ui.ts';
 import { DEFAULT_SETTINGS, type RoomView } from '../src/shared/protocol.ts';
 
 const room = (overrides: Partial<RoomView> = {}): RoomView => ({
@@ -64,4 +64,36 @@ test('moderator narration is identical for everyone despite infection, Witch and
   assert.notEqual(moderatorNarration(room({ round: 1 })), moderatorNarration(room({ round: 2 })));
   assert.notEqual(moderatorNarration(room({ phase: 'morning', lastEliminated: [] })), moderatorNarration(room({ phase: 'morning', lastEliminated: ['d'] })));
   assert.notEqual(moderatorNarration(room({ phase: 'night', settings: { ...DEFAULT_SETTINGS, mode: 'classic' } })), moderatorNarration(room({ phase: 'night', settings: { ...DEFAULT_SETTINGS, mode: 'no-seer' } })));
+});
+
+test('seats never overlap or leave the table for any player count', () => {
+  for (let count = 0; count <= 15; count++) {
+    const seats = seatLayout(count);
+    assert.equal(seats.length, count);
+    for (const [i, a] of seats.entries()) {
+      assert.ok(a.x >= 12 && a.x <= 88 && a.y >= 11 && a.y <= 86, `${count}:${i}`);
+      for (const b of seats.slice(i + 1)) assert.ok(Math.abs(a.x - b.x) >= 24 || Math.abs(a.y - b.y) >= 25, `${count}:${i}`);
+    }
+  }
+});
+
+test('only living players without a real action get a hunch', () => {
+  assert.deepEqual(hunchTargets(room({ ownRole: 'villager' })).map(p => p.id), ['b', 'c']);
+  assert.deepEqual(hunchTargets(room({ ownRole: 'drunk' })).map(p => p.id), ['b', 'c']);
+  assert.deepEqual(hunchTargets(room({ ownRole: 'witch' })).map(p => p.id), ['b', 'c']);
+  for (const ownRole of ['werewolf', 'seer', 'guard'] as const) {
+    assert.deepEqual(hunchTargets(room({ ownRole })), []);
+    assert.deepEqual(hunchTargets(room({ ownRole, phase: 'witch' })).map(p => p.id), ['b', 'c']);
+  }
+  assert.deepEqual(hunchTargets(room({ ownRole: 'witch', phase: 'witch' })), []);
+  assert.deepEqual(hunchTargets(room({ ownRole: 'villager', phase: 'vote' })), []);
+  assert.deepEqual(hunchTargets(room({ ownRole: 'villager', players: room().players.map(p => p.id === 'a' ? { ...p, alive: false } : p) })), []);
+});
+
+test('the pack line reports living packmates and their choices', () => {
+  const wolf = (o = {}) => room({ ownRole: 'werewolf', wolfIds: ['a', 'b'], wolfSelections: {}, wolfActionSelections: {}, ...o });
+  assert.equal(packLine(room({ ownRole: 'werewolf', wolfIds: ['a'], wolfSelections: {} })), 'You hunt alone.');
+  assert.equal(packLine(wolf()), 'Bea is still choosing. You must all agree.');
+  assert.equal(packLine(wolf({ wolfSelections: { b: 'c' }, wolfActionSelections: { b: 'kill' } })), 'Bea chose Cal. You must all agree.');
+  assert.equal(packLine(wolf({ wolfSelections: { b: 'c' }, wolfActionSelections: { b: 'infect' } })), 'Bea chose to infect Cal. You must all agree.');
 });
