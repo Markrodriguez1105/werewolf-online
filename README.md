@@ -2,6 +2,8 @@
 
 A mobile-first, local-network social deduction game. One computer runs the server; everyone plays in a phone browser on the same Wi-Fi. One person is the host: they supervise the game and do not play.
 
+**Play it now:** https://werewolf-online-rsd9.onrender.com
+
 ## Run
 
 Requires Node.js 22.12+ (or 24+) and npm.
