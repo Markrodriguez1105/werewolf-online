@@ -1,12 +1,62 @@
+<div align="center">
+
 # Werewolf
 
-A mobile-first, local-network social deduction game. One computer runs the server; everyone plays in a phone browser on the same Wi-Fi. One person is the host: they supervise the game and do not play.
+**Good people. Very good liars.**
 
-**Play it now:** https://werewolf-online-rsd9.onrender.com
+A social deduction game for a room full of friends, one phone each.<br>
+6 to 16 players, plus a host who runs the game. Nothing to install on the phones.
 
-## Run
+**[Play it now: werewolf-online-rsd9.onrender.com](https://werewolf-online-rsd9.onrender.com)**
 
-Requires Node.js 22.12+ (or 24+) and npm.
+<sub>The first visit after a quiet spell can take about a minute to load.</sub>
+
+[How to play](#how-to-play) · [Game modes](#game-modes) · [Run it yourself](#run-it-yourself) · [Hosting online](#hosting-online) · [Development](#development)
+
+<p>
+<img src="docs/images/home.jpg" width="23%" alt="Home screen with three cards and buttons to host or join a game">
+<img src="docs/images/night.jpg" width="23%" alt="Night: face-down player cards around a lit candle, asking whose card to check">
+<img src="docs/images/day.jpg" width="23%" alt="Day: the candle is out, one player is eliminated and the discussion timer is running">
+<img src="docs/images/host.jpg" width="23%" alt="Host's view: a story to read aloud, every player's role and who still has to act">
+</p>
+
+<sub>Left to right: the home screen, a Seer's night, the day discussion and the host's view.</sub>
+
+</div>
+
+## How to play
+
+1. **Host a game.** One person creates the room and becomes the host. They run the game and don't play: no card and no vote.
+2. **Invite everyone.** Players scan the room's QR code, open its link or enter the room code.
+3. **Get ready.** Once 6 to 16 players have joined and marked themselves ready, the host picks the mode, deck and timers, then starts.
+4. **Look at your card.** Hold it to peek, and keep it secret.
+5. **Survive the night.** Wolves choose a victim while roles such as the Seer and Guard act in secret. The host sees every role and who still has to act, and ends the night when everyone is done.
+6. **Talk, then vote.** At dawn the host gathers the village. Discuss aloud, accuse, bluff and vote someone out. Discussion and voting are timed.
+
+The village wins by eliminating every wolf. The wolves win when they are at least half of the living players. Eliminated players watch silently.
+
+The app handles private actions, timers, votes, role reveals and victory checks, and gives the host a story to read aloud. This is classic Werewolf with repeated nights, not One Night Ultimate Werewolf, and it doesn't claim to match every commercial edition. Read [the complete house rules](docs/RULES.md).
+
+## Game modes
+
+| Mode | What changes |
+| --- | --- |
+| **Classic** | Werewolves, a Seer, Villagers and an optional Guard |
+| **No Seer** | A Witch and a Drunk replace the Seer and one Villager. The Witch gets one heal and one kill per game |
+| **The Infected Village** | Once per game, the wolves may secretly turn an unprotected ordinary Villager into a wolf instead of attacking. The village isn't told |
+| **The Secret Pact** | Two random players know each other's names, but not roles, and share each other's fate while keeping their teams |
+
+The app suggests how many wolves to use, and the host can change it:
+
+| Players | 6–7 | 8–11 | 12–16 |
+| --- | :---: | :---: | :---: |
+| **Werewolves** | 1 | 2 | 3 |
+
+For example, eight players in Classic get 2 Werewolves, 1 Seer and 5 Villagers. In No Seer they get 2 Werewolves, 1 Witch, 1 Drunk and 4 Villagers. The optional Guard replaces a Villager.
+
+## Run it yourself
+
+You need a computer with [Node.js](https://nodejs.org) 22.12+ (or 24+), and phones on the same Wi-Fi or hotspot.
 
 ```sh
 npm install
@@ -14,84 +64,74 @@ npm run build
 npm start
 ```
 
-The terminal prints the computer's current LAN address and a scannable QR code for each detected network interface. Scan the terminal QR with your phone's camera to open the app. Both the Mac and phones must be on the same reachable Wi-Fi or hotspot. You can also enter the printed URL manually. Each person needs their own browser session/device.
+1. Scan the QR code in the terminal with a phone's camera, or type in the address printed next to it. This opens the app.
+2. Create a room, then share the **room's** QR code or room code. That one opens your room directly. If you host from the computer, open the printed address there too, not `localhost`.
+3. Keep the terminal open and the computer awake while you play. Press **Ctrl+C** to stop.
 
-Use that same network URL on the Mac when hosting. After creating a room, share its room QR code or room code with the other players. The terminal QR opens the app; the room QR opens that particular room.
+Only `npm install` needs the internet. The running game uses no cloud service, account, external font or CDN. To use a port other than 3000, run `PORT=3001 npm start`.
 
-Keep the terminal open while playing. Press **Ctrl+C** to stop the server. If you switch Wi-Fi networks or hotspots, stop and run `npm start` again to print the updated address and QR code.
+<details>
+<summary><strong>Phones can't connect?</strong></summary>
 
-1. The host enters a name and creates a room. The host gets no card and no vote.
-2. Share the room link or QR code. Players join with their own names.
-3. Gather 6–16 players, not counting the host. Every player marks themselves ready.
-4. The host configures the deck and timers, then starts.
-5. Players privately reveal their card, hide it, and acknowledge it.
-6. The host sees every role and who still has to act. The night has no timer: the host ends it, then gathers the village at dawn. Discussion and voting are timed.
+<br>
 
-The computer must stay awake and the server must keep running. Internet access is required for the initial dependency installation, but the running game has no cloud, account, external font, or CDN dependency.
+- **Use the computer's network address.** On a phone, `localhost` means the phone itself.
+- **Check the Wi-Fi.** Guest networks, client isolation and some hotspots stop devices from reaching each other.
+- **Check the firewall.** Allow incoming connections for Node.js if asked. You don't need router port forwarding.
+- **Try another address.** If the computer has several network interfaces, pick the one the phones can reach. The room's share dialog lists them.
+- **Switched networks?** Stop the server, run `npm start` again and open the new address on each phone. Each player's session belongs to one browser and address.
+- **Use the normal camera app** to scan the QR code. The game runs over HTTP on your network and needs no app install or camera permission.
 
-For development, `npm run dev` runs Vite and the multiplayer server together on port 3000 with live client updates. Server source changes require restarting the command. Set `PORT=3001 npm start` to choose another port. Press Ctrl+C to stop.
-
-## Local network troubleshooting
-
-- On a phone, `localhost` means the phone. Use the host computer's LAN IP instead.
-- Use the same reachable Wi-Fi/LAN. Guest networks, AP/client isolation, or some hotspots prevent devices from talking to one another.
-- Allow Node.js/incoming connections through the host firewall if prompted. You do not need router port forwarding.
-- If the computer has several network interfaces, choose the address reachable from the phones. The room share dialog offers detected addresses.
-- If the address changes, reopen the new address on each phone. Player sessions are browser/origin specific.
-- This version uses HTTP on the LAN. It does not require installing a PWA or enabling camera permissions to play. Scan the QR with the phone's normal camera app.
+</details>
 
 ## Hosting online
 
-Use a host that runs one always-on Node.js server, such as Render or Railway. Rooms live in memory, so run exactly one instance; serverless platforms and multiple instances break games.
+Use a host that runs one always-on Node.js server, such as Render or Railway.
 
-- Build: `npm ci --include=dev && npm run build`
-- Start: `npm start`
-- Set `CLIENT_IP_HEADER` to the header in which the host's proxy puts the player's address: `cf-connecting-ip` on Render, `x-real-ip` on Railway. Without it, all players share one room creation and join limit.
-
-`.github/workflows/deploy.yml` tests and builds every push to `main`, then deploys that commit on Render. It needs the service's deploy hook URL (Render: Settings > Deploy Hook) in a GitHub Actions secret named `RENDER_DEPLOY_HOOK`.
-
-The home screen and `/api/health` show the running version: the `version` in `package.json` plus the short commit ID, such as `1.0.0 (5ad4679)`. The commit ID tells you which commit is live. To mark a release, run `npm version <major|minor|patch>`, which also commits and tags it.
-
-Leave `CLIENT_IP_HEADER` unset for local network games. Only name a header that the proxy overwrites, otherwise players can fake it to avoid the limits.
-
-## Rules
-
-See [the complete house rules](docs/RULES.md). This is classic Werewolf with repeated nights, discussion, votes, and elimination. It is not One Night Ultimate Werewolf and does not claim compatibility with every commercial edition.
-
-Choose a mode in the lobby:
-
-| Mode | What changes |
+| Setting | Value |
 | --- | --- |
-| Classic | Original Seer, Werewolves, Villagers, and optional Guard |
-| No Seer | Witch and Drunk replace the Seer and one Villager; the Witch gets one heal and one kill per game |
-| The Infected Village | Classic deck; wolves may once secretly convert an unprotected ordinary Villager instead of attacking |
-| The Secret Pact | Classic deck; two random players know each other's names and share each other's fate, while keeping their teams |
+| Build command | `npm ci --include=dev && npm run build` |
+| Start command | `npm start` |
+| Instances | Exactly 1. Serverless platforms and multiple instances break games |
+| `CLIENT_IP_HEADER` | `cf-connecting-ip` on Render, `x-real-ip` on Railway |
 
-The app displays narration for the host to read aloud. Infected players receive a private role-change announcement; pact partners receive only their partner's name, not their role.
+`CLIENT_IP_HEADER` names the header in which the host's proxy puts each player's address. Without it, all players share one limit for creating and joining rooms. Leave it unset for local games, and only name a header that the proxy overwrites, otherwise players can fake it to avoid the limits.
 
-Eight-player Classic starter deck: **2 Werewolves, 1 Seer, 5 Villagers**. No Seer uses **2 Werewolves, 1 Witch, 1 Drunk, 4 Villagers**. An optional Guard replaces a Villager. Suggested wolf counts are 1 for 6–7 players, 2 for 8–11, and 3 for 12–16; the host may adjust the deck before starting.
+> [!IMPORTANT]
+> Rooms live in the server's memory, so restarting or redeploying the server ends every match.
 
-Discuss aloud in the room. Eliminated players watch silently. The app manages private actions, discussion and voting timers, votes, role reveals, and victory checks. No voice chat or online matchmaking is needed.
+### Deploys and versions
 
-## State and privacy
+- **Deploys:** [`deploy.yml`](.github/workflows/deploy.yml) tests and builds every push to `main`, then deploys that commit on Render. It skips pushes that change only this README. It needs the service's deploy hook URL (Render: Settings > Deploy Hook) in a GitHub Actions secret named `RENDER_DEPLOY_HOOK`.
+- **Versions:** the home screen and `/api/health` show the `version` from `package.json` and the short commit ID, such as `1.1.0 (4331044)`, so you can tell which commit is live.
+- **Releases:** `npm version <major|minor|patch>` bumps the version, commits it and tags it.
 
-- Active rooms live in the server's memory. **Restarting the server ends all matches.**
-- Refreshes and brief disconnects can resume using the random player token saved in that browser's local storage. Use the same browser and address. Do not clear site data during a match.
-- A room code or QR link grants access to the lobby, not another player's identity. Reconnect tokens are never placed in share links or public room state.
-- The server validates actions and sends each player an individual view. Living roles, Seer results, and wolf coordination are filtered on the server.
-- The host sees every role, so hosting never passes to a player during a match. If the host disconnects, the discussion and voting timers keep running, but everything else waits for them. If the host leaves, the match ends and a connected player gives up their seat to become the host.
-- In the lobby, the host can remove disconnected seats. If a match gets stuck, the host can end it and return the group to the lobby. Resetting or starting a rematch removes disconnected seats.
-- During a match, a disconnected player's seat remains reserved. Missing votes expire at the deadline, and missing night actions when the host ends the night. Players cannot join a match already in progress.
+## Disconnects and privacy
 
-## Development and verification
+- **Lost connection or refresh:** reopen the same address in the same browser to get your seat back. Don't clear site data during a match.
+- **Missing players:** their seat stays reserved during a match. A missing vote expires at the deadline, and a missing night action when the host ends the night. Nobody can join a match in progress.
+- **Missing host:** the host sees every role, so hosting never passes to a player during a match. Discussion and voting timers keep running, and everything else waits for the host. If the host leaves, the match ends and a connected player gives up their seat to become the host.
+- **Stuck match:** the host can end it and return everyone to the lobby. This, or a rematch, removes disconnected seats. The host can also remove them in the lobby.
+- **Secrets stay on the server:** it validates every action and sends each player only what they may see. Living players' roles, Seer results and the wolves' choices are filtered out for everyone else.
+- **Room codes and links** only let someone into the lobby. The private token that restores your seat stays in your browser and never appears in links or shared room data.
 
-```sh
-npm test
-npm run check
-npm run build
-```
+## Development
 
-React and TypeScript provide the interface; Express and Socket.IO share one HTTP server and port. The game engine is independent of the UI and network layer.
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Runs the app and server on port 3000 with live client updates. Restart it after changing server code |
+| `npm test` | Runs the tests |
+| `npm run check` | Checks the types |
+| `npm run build` | Checks the types and builds the app |
+
+React and TypeScript provide the interface. Express and Socket.IO share one HTTP server and port. The game engine is independent of the interface and the network layer.
+
+Headings use Libre Bodoni (OFL-1.1), bundled with the app so it works offline. The role illustrations and the table are original SVG artwork.
+
+<details>
+<summary><strong>How the features were built</strong></summary>
+
+<br>
 
 Features were developed by separate agents in separate branches and Git worktrees:
 
@@ -106,4 +146,12 @@ Features were developed by separate agents in separate branches and Git worktree
 | `feature/game-modes-network` | Mode and action validation, private multiplayer payloads |
 | `feature/game-modes-ui` | Mode picker, new role cards, private instructions and moderator narration |
 
-The game is played on a card table: other players are cards around a candle, your own card stays face down in the corner until you hold it, and the table turns from candlelight to daylight with the phases. Headings use Libre Bodoni (OFL-1.1), bundled with the app so it works offline. Role illustrations and the table are original SVG artwork included in the application.
+</details>
+
+---
+
+<div align="center">
+
+Created by [Mark Anthony Rodriguez](https://www.facebook.com/markanthonyamicanrodriguez.05)
+
+</div>
