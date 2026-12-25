@@ -65,7 +65,10 @@ test('room creation normalizes names and never broadcasts session tokens', async
   assert.equal(JSON.stringify(state).includes(reply.session!.token), false);
   const network = await fetch(`http://127.0.0.1:${port}/api/network`).then(r => r.json());
   assert.deepEqual(network, { urls: ['http://192.168.1.2:3000'] });
-  assert.deepEqual(await fetch(`http://127.0.0.1:${port}/api/health`).then(r => r.json()), { ok: true });
+  const health = await fetch(`http://127.0.0.1:${port}/api/health`).then(r => r.json()) as { ok: boolean; version: string };
+  assert.equal(health.ok, true);
+  // The commit is absent when the game runs from a download without Git.
+  assert.match(health.version, /^\d+\.\d+\.\d+( \([0-9a-f]{7}\))?$/);
 });
 
 test('lobby rejects duplicate names, unauthorized settings and malformed actions', async t => {

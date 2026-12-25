@@ -51,6 +51,7 @@ export function Home({ disabled, banner, onRules, onJoin }: { disabled: boolean;
       <p>6 to 16 players plus a host who doesn’t play. One phone each{online ? '' : ', same Wi-Fi'}</p>
       <button className="link" type="button" onClick={onRules}>How to play</button>
       <p className="footnote">Created by <a className="link" href="https://www.facebook.com/markanthonyamicanrodriguez.05" target="_blank" rel="noreferrer">Mark Anthony Rodriguez</a></p>
+      <p className="footnote">Version {process.env.APP_VERSION}</p>
     </form>
   </Scene>;
 }

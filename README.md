@@ -48,6 +48,8 @@ Use a host that runs one always-on Node.js server, such as Render or Railway. Ro
 
 `.github/workflows/deploy.yml` tests and builds every push to `main`, then deploys that commit on Render. It needs the service's deploy hook URL (Render: Settings > Deploy Hook) in a GitHub Actions secret named `RENDER_DEPLOY_HOOK`.
 
+The home screen and `/api/health` show the running version: the `version` in `package.json` plus the short commit ID, such as `1.0.0 (5ad4679)`. The commit ID tells you which commit is live. To mark a release, run `npm version <major|minor|patch>`, which also commits and tags it.
+
 Leave `CLIENT_IP_HEADER` unset for local network games. Only name a header that the proxy overwrites, otherwise players can fake it to avoid the limits.
 
 ## Rules

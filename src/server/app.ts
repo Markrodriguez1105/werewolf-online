@@ -5,6 +5,7 @@ import { networkInterfaces } from 'node:os';
 import path from 'node:path';
 import { Server, type Socket } from 'socket.io';
 import { acknowledgeRole, advance, createGame, submitNightAction, submitVote, submitWitchAction, viewForHost, viewForPlayer } from '../game/engine.ts';
+import { VERSION } from './version.ts';
 import { DEFAULT_SETTINGS, type Action, type Ack, type ClientToServerEvents, type GameState, type PlayerIdentity, type RoomView, type ServerToClientEvents, type Session, type Settings } from '../shared/protocol.ts';
 
 type Player = PlayerIdentity & { token: string; socketId?: string };
@@ -55,7 +56,7 @@ export function createAppServer(options: { port?: number; host?: string; dev?: b
   let timer: ReturnType<typeof setInterval> | undefined;
   let listening = false;
   app.disable('x-powered-by');
-  app.get('/api/health', (_request, response) => response.json({ ok: true }));
+  app.get('/api/health', (_request, response) => response.json({ ok: true, version: VERSION }));
   app.get('/api/network', (_request, response) => response.json({ urls: lanUrls }));
 
   function limited(key: string, max: number, window = 60_000) {

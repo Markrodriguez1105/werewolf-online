@@ -165,6 +165,15 @@ test('home credits the creator with a link to their profile', t => {
   assert.match(home, /Created by <a [^>]*href="https:\/\/www\.facebook\.com\/markanthonyamicanrodriguez\.05"[^>]*>Mark Anthony Rodriguez<\/a>/);
 });
 
+// Catches players being unable to tell which build their phone has open.
+test('home shows the version of the page', t => {
+  t.after(() => { delete (globalThis as { window?: unknown }).window; delete process.env.APP_VERSION; });
+  Object.assign(globalThis, { window: { location: new URL('https://werewolf.example/') } });
+  process.env.APP_VERSION = '1.2.3 (abcdef0)';
+  const home = renderToStaticMarkup(createElement(Home, { disabled: false, banner: null, onRules() {}, onJoin: async () => true }));
+  assert.match(home, /Version 1\.2\.3 \(abcdef0\)/);
+});
+
 const screen = { newlyInfected: false, disabled: false, action: async () => true, openPanel() {} };
 const markup = (type: typeof Lobby, view: RoomView) => renderToStaticMarkup(createElement(type, { ...screen, room: view }));
 
