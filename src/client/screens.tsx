@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import type { Action, JoinPayload, PlayerView, RoomView, WolfAction } from '../shared/protocol.ts';
+import type { Action, JoinPayload, Phase, PlayerView, RoomView, WolfAction } from '../shared/protocol.ts';
 import { MODE_DETAILS, roleDeck } from '../shared/modes.ts';
-import { eligibleTargets, hunchTargets, isOnline, lastVerdict, packLine, seatLayout } from './game-ui.ts';
+import { eligibleTargets, hunchTargets, isOnline, lastVerdict, moderatorNarration, packLine, seatLayout } from './game-ui.ts';
 import { ROLES, RoleCard } from './cards.tsx';
 import { Candle, Dock, PlayerCard, Scene, Seal, Seats, useHideOnBlur } from './table.tsx';
 
@@ -48,7 +48,7 @@ export function Home({ disabled, banner, onRules, onJoin }: { disabled: boolean;
       {nameField}
       <button className="button" disabled={disabled || !name.trim()} type="submit">Host a game</button>
       <button className="button outline" type="button" onClick={() => setJoining(true)}>Join a game</button>
-      <p>6 to 16 players, one phone each{online ? '' : ', same Wi-Fi'}</p>
+      <p>6 to 16 players plus a host who doesn’t play. One phone each{online ? '' : ', same Wi-Fi'}</p>
       <button className="link" type="button" onClick={onRules}>How to play</button>
       <p className="footnote">Created by <a className="link" href="https://www.facebook.com/markanthonyamicanrodriguez.05" target="_blank" rel="noreferrer">Mark Anthony Rodriguez</a></p>
     </form>
@@ -63,12 +63,23 @@ function OfflineNote({ room }: { room: RoomView }) {
   return names.length ? <p role="status">{listed(names)} {names.length === 1 ? 'is' : 'are'} offline.</p> : null;
 }
 
-const hostName = (room: RoomView) => room.players.find(p => p.id === room.hostId)?.name ?? 'the host';
+/** A host's next button appears where the last one was, so ignore a repeated tap. */
+function useSettled() {
+  const [settled, setSettled] = useState(false);
+  useEffect(() => { const timer = setTimeout(() => setSettled(true), 1000); return () => clearTimeout(timer); }, []);
+  return settled;
+}
+
+/** Only the untimed phases wait for the host, so say when a timer is still running. */
+export function HostOffline({ room }: { room: RoomView }) {
+  return room.hostConnected ? null : <div className="banner" role="status"><p>{room.hostName}, the host, is offline. {room.deadline ? 'The timer is still running.' : 'The game waits for them.'}</p></div>;
+}
+
 /** Long labels shrink to two lines, so the button and the dock keep their height. */
 const buttonClass = (label: string) => label.length > 20 ? 'button long' : 'button';
 
 export function Lobby({ room, disabled, action, openPanel }: ScreenProps) {
-  const self = room.players.find(p => p.id === room.youId)!;
+  const self = room.players.find(p => p.id === room.youId);
   const others = room.players.filter(p => p.id !== room.youId);
   const host = room.hostId === room.youId;
   const waiting = room.players.filter(p => !p.ready || !p.connected);
@@ -91,7 +102,7 @@ export function Lobby({ room, disabled, action, openPanel }: ScreenProps) {
           {!player.connected && host ? <button className="place-card away" disabled={disabled} onClick={() => action({ type: 'remove', playerId: player.id })} aria-label={`Remove ${player.name}`}><strong>{player.name}</strong><small>Offline</small><small className="remove">Remove</small></button>
             : <div className={`place-card ${player.connected ? '' : 'away'}`}>
               <strong>{player.name}</strong>
-              {!player.connected ? <small>Offline</small> : player.id === room.hostId && <small>Host</small>}
+              {!player.connected && <small>Offline</small>}
               {player.connected && player.ready && <><Seal kind="ready" /><span className="sr-only">Ready</span></>}
             </div>}
         </li>)}</ul>
@@ -99,9 +110,9 @@ export function Lobby({ room, disabled, action, openPanel }: ScreenProps) {
     </div>
     <section className="dock dock-plain" aria-label="Game setup">
       <div className="mode-row"><div><h2>{MODE_DETAILS[room.settings.mode].name}</h2><p>{deckLine}</p></div><button className="link" onClick={() => openPanel('settings')}>{host ? 'Change' : 'View'}</button></div>
-      <p role="status">{status}</p>
+      <p role="status">{host ? 'You are the host, not a player.' : `${room.hostName} is the host.`} {status}</p>
       <div className="button-row">
-        <button className={`button ${self.ready ? 'outline' : ''}`} aria-pressed={self.ready} disabled={disabled} onClick={() => action({ type: 'ready', ready: !self.ready })}>{self.ready ? 'You’re ready' : 'I’m ready'}</button>
+        {self && <button className={`button ${self.ready ? 'outline' : ''}`} aria-pressed={self.ready} disabled={disabled} onClick={() => action({ type: 'ready', ready: !self.ready })}>{self.ready ? 'You’re ready' : 'I’m ready'}</button>}
         {host && <button className="button" disabled={disabled || missing > 0 || waiting.length > 0} onClick={() => action({ type: 'start' }, 'Shuffling the deck…')}>Deal the cards</button>}
       </div>
     </section>
@@ -227,12 +238,8 @@ function WitchNight({ room, disabled, action, others }: { room: RoomView; disabl
 export function Day({ room, newlyInfected, disabled, action }: ScreenProps) {
   const self = room.players.find(p => p.id === room.youId)!;
   const others = room.players.filter(p => p.id !== room.youId);
-  const host = room.hostId === room.youId;
   const [selected, setSelected] = useState(room.ownTarget || '');
   const secrets = <Secrets room={room} />;
-  // This button appears where "Gather the village" just was, so ignore a tap meant for that one.
-  const [settled, setSettled] = useState(false);
-  useEffect(() => { const timer = setTimeout(() => setSettled(true), 1000); return () => clearTimeout(timer); }, []);
 
   if (room.phase === 'morning') {
     const dead = room.lastEliminated.flatMap(id => room.players.find(p => p.id === id) || []);
@@ -245,17 +252,13 @@ export function Day({ room, newlyInfected, disabled, action }: ScreenProps) {
       {dead.length ? <div className="reveal-table dawn"><h2>{dead.length > 1 ? `${dead.length} players` : dead[0].name} didn’t make it to dawn</h2><div className={`fallen fallen-${Math.min(dead.length, 3)}`}>{dead.map(p => <figure key={p.id}><div className="big-card"><RoleCard role={p.role} named /></div>{dead.length > 1 && <figcaption>{p.name}</figcaption>}</figure>)}</div></div>
         : <Seats players={others} lit={false} />}
       <Dock role={room.ownRole} out={!self.alive} title={privateNews ? 'Only you can see this' : news} secrets={secrets}
-        note={<>{privateNews ? <div className="note">{converted && <><strong>You are now a Werewolf.</strong><p>You win with the wolves.</p></>}{result && <strong>{checked} {result.isWolf ? 'is a Werewolf.' : 'is not a Werewolf.'}</strong>}{!dead.length && <p>Everyone made it to dawn.</p>}</div> : <p>{dead.length ? 'Those still living must decide what to do next.' : 'The reason stays a secret.'}</p>}{dead.length > 0 && <OfflineNote room={room} />}</>}>
-        {host && <button className="button" disabled={disabled} onClick={() => action({ type: 'advance', phase: 'morning' })}>Gather the village</button>}
-      </Dock>
+        note={<>{privateNews ? <div className="note">{converted && <><strong>You are now a Werewolf.</strong><p>You win with the wolves.</p></>}{result && <strong>{checked} {result.isWolf ? 'is a Werewolf.' : 'is not a Werewolf.'}</strong>}{!dead.length && <p>Everyone made it to dawn.</p>}</div> : <p>{dead.length ? 'Those still living must decide what to do next.' : 'The reason stays a secret.'}</p>}{dead.length > 0 && <OfflineNote room={room} />}</>} />
     </>;
   }
 
   if (room.phase === 'discussion') return <>
     <Seats players={others} lit={false} />
-    <Dock role={room.ownRole} out={!self.alive} title={self.alive ? 'Someone here is lying' : 'Your story has ended'} note={<p>{self.alive ? 'Talk it out. Who do you suspect, and why?' : 'Listen, but keep what you know to yourself.'}{!host && ` ${hostName(room)} is the host and can start the vote early.`}</p>} secrets={secrets}>
-      {host && <button className="button" disabled={disabled || !settled} onClick={() => action({ type: 'advance', phase: 'discussion' })}>Bring it to a vote</button>}
-    </Dock>
+    <Dock role={room.ownRole} out={!self.alive} title={self.alive ? 'Someone here is lying' : 'Your story has ended'} note={<p>{self.alive ? 'Talk it out. Who do you suspect, and why?' : 'Listen, but keep what you know to yourself.'} {room.hostName} is the host and can start the vote early.</p>} secrets={secrets} />
   </>;
 
   const tied = room.runoffCandidates && room.players.filter(p => room.runoffCandidates!.includes(p.id));
@@ -275,18 +278,56 @@ export function Day({ room, newlyInfected, disabled, action }: ScreenProps) {
   </>;
 }
 
+function RoleList({ room }: { room: RoomView }) {
+  return <ul className="final-roles">{room.players.map(p => <li key={p.id} className={p.alive ? '' : 'out'}><RoleCard role={p.role} out={!p.alive} /><strong>{p.name}{p.id === room.youId ? ' (you)' : ''}</strong><span>{p.role ? ROLES[p.role].name : 'Unknown'}</span>{!p.alive && <span className="sr-only">Eliminated</span>}{!p.connected && <span>Offline</span>}</li>)}</ul>;
+}
+
+/** What the host can do next. The deal waits for every player, and the vote for its timer. */
+const NEXT_STEP: Partial<Record<Phase, { label: string; note: string }>> = {
+  night: { label: 'End the night', note: 'All choices are in.' },
+  witch: { label: 'End the night', note: 'All choices are in.' },
+  morning: { label: 'Gather the village', note: 'The discussion timer starts when you gather the village.' },
+  discussion: { label: 'Bring it to a vote', note: 'Voting opens when the timer runs out, or when you call it.' },
+};
+
+/** The host has no seat: they see every role and move the game along. */
+export function Host({ room, disabled, action }: ScreenProps) {
+  const next = NEXT_STEP[room.phase];
+  const pending = room.players.filter(p => room.pending?.includes(p.id));
+  const waiting = pending.length > 4 ? `Waiting for ${pending.length} players.` : pending.length ? `Waiting for ${listed(pending.map(p => `${p.name} (${ROLES[p.role!].name})`))}.` : '';
+  const tied = room.players.filter(p => room.runoffCandidates?.includes(p.id));
+  const settled = useSettled();
+  function advance() {
+    if (!waiting || window.confirm(`${waiting} Continue without them?`)) void action({ type: 'advance', phase: room.phase as 'night' | 'witch' | 'morning' | 'discussion' });
+  }
+  return <>
+    <div className="ending">
+      <Verdict room={room} />
+      {tied.length > 0 && <p className="verdict" role="status">The vote is tied between {listed(tied.map(p => p.name))}.</p>}
+      <div className="note"><p>Read this aloud</p><p className="narration">{moderatorNarration(room)}</p></div>
+      <p>Only you can see these roles. Faded cards were eliminated.</p>
+      <RoleList room={room} />
+    </div>
+    <section className="dock dock-plain dock-host" aria-label="Run the game">
+      <p role="status">{waiting || next?.note}</p>
+      {next && <button className="button" disabled={disabled || !settled} onClick={advance}>{room.phase === 'night' && room.settings.mode === 'no-seer' ? 'Wake the Witch' : next.label}</button>}
+    </section>
+  </>;
+}
+
 export function Ended({ room, disabled, action }: ScreenProps) {
   const wolves = room.winner === 'wolves';
+  const settled = useSettled();
   return <>
     <div className="ending">
       <h2>{wolves ? 'The wolves take the village' : 'The village is safe'}</h2>
       <p>{wolves ? 'The wolves equal or outnumber everyone else.' : 'Every werewolf has been eliminated.'}</p>
-      <ul className="final-roles">{room.players.map(p => <li key={p.id} className={p.alive ? '' : 'out'}><RoleCard role={p.role} out={!p.alive} /><strong>{p.name}{p.id === room.youId ? ' (you)' : ''}</strong><span>{p.role ? ROLES[p.role].name : 'Unknown'}</span>{!p.connected && <span>Offline</span>}</li>)}</ul>
+      <RoleList room={room} />
       {room.players.length <= 8 && <Candle lit={wolves} />}
     </div>
     <section className="dock dock-plain" aria-label="Next game">
       <p>Faded cards were eliminated.</p>
-      {room.hostId === room.youId ? <button className="button" disabled={disabled} onClick={() => action({ type: 'rematch' }, 'Preparing the next game…')}>Play another round</button> : <p>Waiting for {hostName(room)} to start another game.</p>}
+      {room.hostId === room.youId ? <button className="button" disabled={disabled || !settled} onClick={() => action({ type: 'rematch' }, 'Preparing the next game…')}>Play another round</button> : <p>Waiting for {room.hostName} to start another game.</p>}
     </section>
   </>;
 }

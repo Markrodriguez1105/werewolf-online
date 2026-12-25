@@ -85,6 +85,7 @@ input::placeholder { color: #686a78; }
 .app:not(.day) .dock:not(.dock-plain) { height: calc(var(--height) + env(safe-area-inset-bottom)); grid-template-rows: minmax(0, 1fr); }
 .app:not(.day) .dock-text { flex: 1; min-height: 0; overflow-y: auto; }
 .dock-plain { display: block; min-height: 0; }
+.dock-host { position: sticky; bottom: 0; }
 .dock-plain > * + * { margin-top: 14px; }
 .dock-plain > p { text-align: center; }
 .dock-body { position: relative; display: flex; flex-direction: column; min-width: 0; }

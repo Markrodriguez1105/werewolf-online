@@ -23,9 +23,9 @@ function checkWinner(game: GameState): boolean {
   log(game, game.winner === 'village' ? 'The village has eliminated every werewolf.' : 'The werewolves control the village.');
   return true;
 }
-function enterNight(game: GameState, now: number, subsequent = true) {
+function enterNight(game: GameState, subsequent = true) {
   if (subsequent) game.round++;
-  game.phase = 'night'; game.deadline = now + game.settings.nightSeconds * 1000;
+  game.phase = 'night'; game.deadline = null;
   game.nightActions = {}; game.votes = {}; game.runoffCandidates = null; game.lastEliminated = [];
   game.wolfActions = {}; game.pendingAttack = null; game.witchChoice = null;
   log(game, `Night ${game.round} begins.`);
@@ -48,7 +48,7 @@ export function createGame(players: PlayerIdentity[], settings: Settings, now = 
   if (!Number.isInteger(settings.wolves) || settings.wolves < 1 || settings.wolves > 4 || settings.wolves * 2 >= players.length) throw Error('Choose 1–4 wolves, fewer than half the players.');
   if (!Object.hasOwn(MODE_DETAILS, settings.mode)) throw Error('Choose a supported game mode.');
   if (typeof settings.guard !== 'boolean') throw Error('Invalid role deck.');
-  for (const duration of [settings.nightSeconds, settings.discussionSeconds, settings.voteSeconds]) {
+  for (const duration of [settings.discussionSeconds, settings.voteSeconds]) {
     if (!Number.isInteger(duration) || duration < 1 || duration > 3600) throw Error('Timers must be whole seconds from 1 to 3600.');
   }
   const roles = roleDeck(settings, players.length);
@@ -84,11 +84,11 @@ export function createGame(players: PlayerIdentity[], settings: Settings, now = 
   return game;
 }
 
-export function acknowledgeRole(game: GameState, playerId: string, now = Date.now()): void {
+export function acknowledgeRole(game: GameState, playerId: string): void {
   player(game, playerId);
   if (game.phase !== 'reveal') throw Error('Roles can only be acknowledged during reveal.');
   if (!game.acknowledged.includes(playerId)) game.acknowledged.push(playerId);
-  if (game.acknowledged.length === game.players.length) enterNight(game, now, false);
+  if (game.acknowledged.length === game.players.length) enterNight(game, false);
 }
 
 export function submitNightAction(game: GameState, playerId: string, targetId: string, kind: WolfAction = 'kill'): void {
@@ -118,17 +118,20 @@ export function submitWitchAction(game: GameState, playerId: string, choice: Wit
   game.witchChoice = { heal: choice.heal, poisonTargetId: choice.poisonTargetId };
 }
 
-function lockNightAttack(game: GameState, now: number) {
+function agreedAttack(game: GameState): GameState['pendingAttack'] {
   const wolves = game.players.filter(p => p.alive && p.role === 'werewolf');
   const targetId = game.nightActions[wolves[0].id];
   const kind = game.wolfActions[wolves[0].id];
-  game.pendingAttack = targetId && kind && wolves.every(p => game.nightActions[p.id] === targetId && game.wolfActions[p.id] === kind) ? { targetId, kind } : null;
-  if (game.settings.mode === 'no-seer') {
-    game.phase = 'witch'; game.deadline = now + game.settings.nightSeconds * 1000;
-  } else resolveNight(game, now);
+  return targetId && kind && wolves.every(p => game.nightActions[p.id] === targetId && game.wolfActions[p.id] === kind) ? { targetId, kind } : null;
 }
 
-function resolveNight(game: GameState, now: number) {
+function lockNightAttack(game: GameState) {
+  game.pendingAttack = agreedAttack(game);
+  if (game.settings.mode === 'no-seer') game.phase = 'witch';
+  else resolveNight(game);
+}
+
+function resolveNight(game: GameState) {
   const living = game.players.filter(p => p.alive);
   const guard = living.find(p => p.role === 'guard');
   const protectedId = guard ? game.nightActions[guard.id] : undefined;
@@ -156,7 +159,7 @@ function resolveNight(game: GameState, now: number) {
   if (!game.lastEliminated.length) log(game, 'Nobody was eliminated during the night.');
   game.nightActions = {}; game.wolfActions = {}; game.pendingAttack = null; game.witchChoice = null;
   if (checkWinner(game)) return;
-  game.phase = 'morning'; game.deadline = now + 8000;
+  game.phase = 'morning';
 }
 
 function resolveVote(game: GameState, now: number) {
@@ -174,7 +177,7 @@ function resolveVote(game: GameState, now: number) {
   if (leaders.length === 1) eliminate(game, leaders[0]);
   else log(game, leaders.length ? 'The runoff tied. Nobody was eliminated.' : 'No votes were cast. Nobody was eliminated.');
   game.votes = {}; game.runoffCandidates = null;
-  if (!checkWinner(game)) enterNight(game, now);
+  if (!checkWinner(game)) enterNight(game);
 }
 
 export function submitVote(game: GameState, playerId: string, targetId: string, now = Date.now()): void {
@@ -187,11 +190,11 @@ export function submitVote(game: GameState, playerId: string, targetId: string, 
 }
 
 export function advance(game: GameState, now = Date.now()): void {
-  if (game.phase === 'night' || game.phase === 'witch' || game.phase === 'vote') {
+  if (game.phase === 'night') lockNightAttack(game);
+  else if (game.phase === 'witch') resolveNight(game);
+  else if (game.phase === 'vote') {
     if (game.deadline === null || now < game.deadline) throw Error('Wait for the phase timer.');
-    if (game.phase === 'night') lockNightAttack(game, now);
-    else if (game.phase === 'witch') resolveNight(game, now);
-    else resolveVote(game, now);
+    resolveVote(game, now);
   } else if (game.phase === 'morning') {
     game.phase = 'discussion'; game.deadline = now + game.settings.discussionSeconds * 1000;
     log(game, 'The village discussion begins.');
@@ -202,20 +205,45 @@ export function advance(game: GameState, now = Date.now()): void {
   } else throw Error('This phase cannot be advanced.');
 }
 
+function publicView(game: GameState) {
+  return {
+    phase: game.phase, round: game.round, settings: { ...game.settings }, deadline: game.deadline, winner: game.winner,
+    events: game.events.map(e => ({ ...e })), runoffCandidates: game.runoffCandidates ? [...game.runoffCandidates] : null,
+    voteTally: game.voteTally ? { ...game.voteTally } : null, lastEliminated: [...game.lastEliminated],
+  };
+}
+
+function pendingPlayers(game: GameState): GamePlayer[] {
+  const living = game.players.filter(p => p.alive);
+  switch (game.phase) {
+    case 'reveal': return living.filter(p => !game.acknowledged.includes(p.id));
+    // Wolves who disagree attack nobody, so they still have a choice to make.
+    case 'night': return living.filter(p => p.role === 'werewolf' ? !agreedAttack(game) : ['seer', 'guard'].includes(p.role) && !Object.hasOwn(game.nightActions, p.id));
+    case 'witch': return living.filter(p => p.role === 'witch' && !game.witchChoice);
+    case 'vote': return living.filter(p => !Object.hasOwn(game.votes, p.id));
+    default: return [];
+  }
+}
+
+/** The host supervises without a seat, so they see every role. */
+export function viewForHost(game: GameState): GameView {
+  return {
+    ...publicView(game), players: game.players.map(p => ({ ...p })), pending: pendingPlayers(game).map(p => p.id),
+    investigations: [], hasSubmitted: false, hasAcknowledged: false,
+  };
+}
+
 export function viewForPlayer(game: GameState, playerId: string): GameView {
   const own = player(game, playerId);
   const livingWolf = own.alive && own.role === 'werewolf';
   const view: GameView = {
-    phase: game.phase, round: game.round,
+    ...publicView(game),
     players: game.players.map(p => ({ id: p.id, name: p.name, connected: p.connected, ready: p.ready, alive: p.alive,
       ...(p.id === playerId || !p.alive || game.phase === 'ended' || (livingWolf && p.role === 'werewolf') ? { role: p.role } : {}) })),
-    settings: { ...game.settings }, deadline: game.deadline, winner: game.winner,
-    events: game.events.map(e => ({ ...e })), ownRole: own.role,
+    ownRole: own.role,
     investigations: (game.investigations[playerId] ?? []).map(i => ({ ...i })),
     hasSubmitted: own.alive && (game.phase === 'night' ? Object.hasOwn(game.nightActions, playerId) : game.phase === 'vote' ? Object.hasOwn(game.votes, playerId) : game.phase === 'witch' && own.role === 'witch' ? game.witchChoice !== null : false),
     hasAcknowledged: game.acknowledged.includes(playerId),
-    runoffCandidates: game.runoffCandidates ? [...game.runoffCandidates] : null,
-    voteTally: game.voteTally ? { ...game.voteTally } : null, lastEliminated: [...game.lastEliminated],
   };
   const target = game.phase === 'night' ? game.nightActions[playerId] : game.phase === 'vote' ? game.votes[playerId] : undefined;
   if (target && own.alive) view.ownTarget = target;

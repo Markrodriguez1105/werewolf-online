@@ -1,6 +1,6 @@
 # Werewolf
 
-A mobile-first, local-network social deduction game. One computer hosts; everyone plays in a phone browser on the same Wi-Fi. The application is the moderator, so the host can play too.
+A mobile-first, local-network social deduction game. One computer runs the server; everyone plays in a phone browser on the same Wi-Fi. One person is the host: they supervise the game and do not play.
 
 ## Run
 
@@ -18,11 +18,12 @@ Use that same network URL on the Mac when hosting. After creating a room, share 
 
 Keep the terminal open while playing. Press **Ctrl+C** to stop the server. If you switch Wi-Fi networks or hotspots, stop and run `npm start` again to print the updated address and QR code.
 
-1. Enter your name and create a room.
+1. The host enters a name and creates a room. The host gets no card and no vote.
 2. Share the room link or QR code. Players join with their own names.
-3. Gather 6–16 players. Everyone marks themselves ready.
+3. Gather 6–16 players, not counting the host. Every player marks themselves ready.
 4. The host configures the deck and timers, then starts.
-5. Privately reveal your card, hide it, and acknowledge it. Follow the phase instructions.
+5. Players privately reveal their card, hide it, and acknowledge it.
+6. The host sees every role and who still has to act. The night has no timer: the host ends it, then gathers the village at dawn. Discussion and voting are timed.
 
 The computer must stay awake and the server must keep running. Internet access is required for the initial dependency installation, but the running game has no cloud, account, external font, or CDN dependency.
 
@@ -60,11 +61,11 @@ Choose a mode in the lobby:
 | The Infected Village | Classic deck; wolves may once secretly convert an unprotected ordinary Villager instead of attacking |
 | The Secret Pact | Classic deck; two random players know each other's names and share each other's fate, while keeping their teams |
 
-The app displays moderator narration while the host participates. Infected players receive a private role-change announcement; pact partners receive only their partner's name, not their role.
+The app displays narration for the host to read aloud. Infected players receive a private role-change announcement; pact partners receive only their partner's name, not their role.
 
 Eight-player Classic starter deck: **2 Werewolves, 1 Seer, 5 Villagers**. No Seer uses **2 Werewolves, 1 Witch, 1 Drunk, 4 Villagers**. An optional Guard replaces a Villager. Suggested wolf counts are 1 for 6–7 players, 2 for 8–11, and 3 for 12–16; the host may adjust the deck before starting.
 
-Discuss aloud in the room. Eliminated players watch silently. The app manages private actions, timed phases, votes, role reveals, and victory checks. No voice chat or online matchmaking is needed.
+Discuss aloud in the room. Eliminated players watch silently. The app manages private actions, discussion and voting timers, votes, role reveals, and victory checks. No voice chat or online matchmaking is needed.
 
 ## State and privacy
 
@@ -72,9 +73,9 @@ Discuss aloud in the room. Eliminated players watch silently. The app manages pr
 - Refreshes and brief disconnects can resume using the random player token saved in that browser's local storage. Use the same browser and address. Do not clear site data during a match.
 - A room code or QR link grants access to the lobby, not another player's identity. Reconnect tokens are never placed in share links or public room state.
 - The server validates actions and sends each player an individual view. Living roles, Seer results, and wolf coordination are filtered on the server.
-- If the host disconnects, a connected player becomes host. The host has no special access to hidden roles.
+- The host sees every role, so hosting never passes to a player during a match. If the host disconnects, the discussion and voting timers keep running, but everything else waits for them. If the host leaves, the match ends and a connected player gives up their seat to become the host.
 - In the lobby, the host can remove disconnected seats. If a match gets stuck, the host can end it and return the group to the lobby. Resetting or starting a rematch removes disconnected seats.
-- During a match, a disconnected player's seat remains reserved. Missing votes/actions expire at the deadline. Players cannot join a match already in progress.
+- During a match, a disconnected player's seat remains reserved. Missing votes expire at the deadline, and missing night actions when the host ends the night. Players cannot join a match already in progress.
 
 ## Development and verification
 

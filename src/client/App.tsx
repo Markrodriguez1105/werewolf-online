@@ -3,7 +3,7 @@ import { io, type Socket } from 'socket.io-client';
 import type { Action, ClientToServerEvents, JoinPayload, Reply, RoomView, ServerToClientEvents, Session } from '../shared/protocol.ts';
 import { infectedRound, isOnline, parseSession } from './game-ui.ts';
 import { GameSettings, InviteSheet, MyCard, Rules, Sheet, Story } from './panels.tsx';
-import { Day, Ended, Home, Lobby, Night, Reveal, type Panel } from './screens.tsx';
+import { Day, Ended, Home, Host, HostOffline, Lobby, Night, Reveal, type Panel } from './screens.tsx';
 import { Scene } from './table.tsx';
 
 const SESSION_KEY = 'werewolf.session';
@@ -140,6 +140,7 @@ export function App() {
   const alert = error && <div className="banner banner-error" role="alert"><p>{error}</p><button aria-label="Dismiss error" className="close-button" onClick={() => setError('')}>×</button></div>;
   const banner = <>
     {!connected && <div className="banner" role="status"><p>Connecting to the village…</p><button className="link" onClick={() => socket.connect()}>Retry</button></div>}
+    {room && <HostOffline room={room} />}
     {!modal && alert}
     {/* Only real roles send a night action, so a visible message would give them away. */}
     {pending && room?.phase !== 'night' && room?.phase !== 'witch' && <p className="pending" role="status">{pending}</p>}
@@ -158,11 +159,12 @@ export function App() {
     {panel}
   </>;
   const { phase, round } = room;
-  const Screen = phase === 'lobby' ? Lobby : phase === 'reveal' ? Reveal : phase === 'night' || phase === 'witch' ? Night : phase === 'ended' ? Ended : Day;
-  const title = phase === 'lobby' ? 'Your table' : phase === 'reveal' ? 'Your card' : phase === 'night' || phase === 'witch' ? `Night ${round}` : phase === 'morning' ? `Dawn ${round}` : phase === 'discussion' ? `Day ${round}` : phase === 'vote' ? room.runoffCandidates ? 'Runoff' : 'Vote' : 'The end';
+  const host = room.hostId === room.youId;
+  const Screen = phase === 'lobby' ? Lobby : phase === 'ended' ? Ended : host ? Host : phase === 'reveal' ? Reveal : phase === 'night' || phase === 'witch' ? Night : Day;
+  const title = phase === 'lobby' ? 'Your table' : phase === 'reveal' ? host ? 'The deal' : 'Your card' : phase === 'night' || phase === 'witch' ? `Night ${round}` : phase === 'morning' ? `Dawn ${round}` : phase === 'discussion' ? `Day ${round}` : phase === 'vote' ? room.runoffCandidates ? 'Runoff' : 'Vote' : 'The end';
   const day = ['morning', 'discussion', 'vote'].includes(phase) || room.winner === 'village';
   return <>
-    <Scene day={day} title={title} time={phase === 'morning' ? '' : time} seconds={seconds} lowTime={seconds !== null && seconds <= 10} onMenu={() => setModal('menu')}>
+    <Scene day={day} title={title} time={time} seconds={seconds} lowTime={seconds !== null && seconds <= 10} onMenu={() => setModal('menu')}>
       {banner}
       {/* The key drops every unsent choice when the phase or ballot changes. */}
       <Screen key={`${phase}-${round}-${room.runoffCandidates?.join() ?? ''}`} room={room} newlyInfected={infected === String(round)} disabled={disabled} action={action} openPanel={setModal} />

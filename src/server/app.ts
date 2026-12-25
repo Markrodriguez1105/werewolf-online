@@ -4,14 +4,16 @@ import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { networkInterfaces } from 'node:os';
 import path from 'node:path';
 import { Server, type Socket } from 'socket.io';
-import { acknowledgeRole, advance, createGame, submitNightAction, submitVote, submitWitchAction, viewForPlayer } from '../game/engine.ts';
+import { acknowledgeRole, advance, createGame, submitNightAction, submitVote, submitWitchAction, viewForHost, viewForPlayer } from '../game/engine.ts';
 import { DEFAULT_SETTINGS, type Action, type Ack, type ClientToServerEvents, type GameState, type PlayerIdentity, type RoomView, type ServerToClientEvents, type Session, type Settings } from '../shared/protocol.ts';
 
 type Player = PlayerIdentity & { token: string; socketId?: string };
-type Room = { code: string; hostId: string; players: Player[]; settings: Settings; game?: GameState; touchedAt: number };
+type Room = { code: string; host: Player; players: Player[]; settings: Settings; game?: GameState; touchedAt: number };
 type Connection = Socket<ClientToServerEvents, ServerToClientEvents>;
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const IDLE_MS = 30 * 60_000;
+/** The host runs the game from outside it, so they are never one of the players. */
+const members = (room: Room) => [room.host, ...room.players];
 function assert(condition: unknown, message: string): asserts condition { if (!condition) throw new Error(message); }
 function object(value: unknown): asserts value is Record<string, unknown> {
   assert(value !== null && typeof value === 'object' && !Array.isArray(value), 'Invalid request');
@@ -30,13 +32,13 @@ function codeOf(value: unknown): string {
 }
 function validateSettings(input: unknown, current: Settings): Settings {
   object(input);
-  const allowed = ['mode', 'wolves', 'guard', 'discussionSeconds', 'nightSeconds', 'voteSeconds'];
+  const allowed = ['mode', 'wolves', 'guard', 'discussionSeconds', 'voteSeconds'];
   assert(Object.keys(input).length > 0 && Object.keys(input).every(key => allowed.includes(key)), 'Invalid settings');
   const settings = { ...current, ...input } as Settings;
   assert(['classic', 'no-seer', 'infected', 'secret-pact'].includes(settings.mode), 'Choose a supported game mode');
   assert(Number.isInteger(settings.wolves) && settings.wolves >= 1 && settings.wolves <= 4, 'Choose 1–4 werewolves');
   assert(typeof settings.guard === 'boolean', 'Invalid guard setting');
-  for (const [key, min, max] of [['discussionSeconds', 15, 900], ['nightSeconds', 10, 300], ['voteSeconds', 10, 300]] as const) {
+  for (const [key, min, max] of [['discussionSeconds', 15, 900], ['voteSeconds', 10, 300]] as const) {
     assert(Number.isInteger(settings[key]) && settings[key] >= min && settings[key] <= max, `${key} must be ${min}–${max} seconds`);
   }
   return settings;
@@ -74,12 +76,6 @@ export function createAppServer(options: { port?: number; host?: string; dev?: b
   function preset(room: Room) {
     room.settings.wolves = room.players.length < 8 ? 1 : room.players.length < 12 ? 2 : 3;
   }
-  function transferHost(room: Room) {
-    if (!room.players.find(player => player.id === room.hostId)?.connected) {
-      room.hostId = room.players.find(player => player.connected)?.id
-        ?? (room.players.some(player => player.id === room.hostId) ? room.hostId : room.players[0]?.id ?? '');
-    }
-  }
   function syncGame(room: Room) {
     if (room.game) for (const player of room.game.players) {
       const seat = room.players.find(seat => seat.id === player.id);
@@ -89,22 +85,22 @@ export function createAppServer(options: { port?: number; host?: string; dev?: b
   }
   function broadcast(room: Room) {
     syncGame(room);
-    for (const player of room.players) {
+    for (const player of members(room)) {
       if (!player.socketId) continue;
-      const base = room.game ? viewForPlayer(room.game, player.id) : {
+      const base = room.game ? player === room.host ? viewForHost(room.game) : viewForPlayer(room.game, player.id) : {
         phase: 'lobby' as const, round: 0,
         players: room.players.map(({ id, name, connected, ready }) => ({ id, name, connected, ready, alive: true })),
         settings: { ...room.settings }, deadline: null, winner: null, events: [], investigations: [],
         hasSubmitted: false, hasAcknowledged: false, runoffCandidates: null, voteTally: null, lastEliminated: [],
       };
-      const view: RoomView = { ...base, code: room.code, hostId: room.hostId, youId: player.id, lanUrls };
+      const view: RoomView = { ...base, code: room.code, hostId: room.host.id, hostName: room.host.name, hostConnected: room.host.connected, youId: player.id, lanUrls };
       io.to(player.socketId).emit('room:state', view);
     }
   }
   function attached(socket: Connection): { room: Room; player: Player } {
     const session = socket.data.session as Session | undefined;
     const room = session && rooms.get(session.code);
-    const player = room?.players.find(player => player.id === session!.playerId);
+    const player = room && members(room).find(player => player.id === session.playerId);
     assert(room && player && player.socketId === socket.id, 'Join or reconnect to a room first');
     return { room, player };
   }
@@ -112,12 +108,18 @@ export function createAppServer(options: { port?: number; host?: string; dev?: b
     let room: Room, player: Player;
     try { ({ room, player } = attached(socket)); } catch { return; }
     player.connected = false; player.socketId = undefined;
-    if (leave && !room.game) {
-      room.players = room.players.filter(p => p.id !== player.id); preset(room);
+    socket.data.session = undefined; room.touchedAt = Date.now();
+    if (leave && player === room.host) {
+      // Nobody else may see every role, so the match ends before a player gives up their seat to host.
+      if (room.game) resetLobby(room);
+      const next = room.players.find(p => p.connected);
+      if (!next) { rooms.delete(room.code); return; }
+      room.host = next;
     }
-    socket.data.session = undefined;
-    transferHost(room); room.touchedAt = Date.now();
-    if (!room.players.length) rooms.delete(room.code); else broadcast(room);
+    if (leave && !room.game) {
+      room.players = room.players.filter(p => p !== player && p !== room.host); preset(room);
+    }
+    broadcast(room);
   }
   function attach(socket: Connection, room: Room, player: Player): Session {
     const previous = player.socketId;
@@ -125,14 +127,15 @@ export function createAppServer(options: { port?: number; host?: string; dev?: b
     player.socketId = socket.id; player.connected = true; socket.data.session = session;
     // Replace before disconnect so the stale connection cannot detach the new one.
     if (previous && previous !== socket.id) io.sockets.sockets.get(previous)?.disconnect(true);
-    transferHost(room); room.touchedAt = Date.now(); broadcast(room);
+    room.touchedAt = Date.now(); broadcast(room);
     return session;
   }
+  const newPlayer = (name: string): Player => ({ id: randomBytes(12).toString('hex'), token: randomBytes(24).toString('hex'), name, connected: false, ready: false });
   function addPlayer(socket: Connection, room: Room, name: string) {
     assert(!room.game, 'This game has started. Join after the rematch.');
     assert(room.players.length < 16, 'This room is full');
-    assert(!room.players.some(p => p.name.toLowerCase() === name.toLowerCase()), 'That name is already in use');
-    const player: Player = { id: randomBytes(12).toString('hex'), token: randomBytes(24).toString('hex'), name, connected: false, ready: false };
+    assert(!members(room).some(p => p.name.toLowerCase() === name.toLowerCase()), 'That name is already in use');
+    const player = newPlayer(name);
     room.players.push(player); preset(room);
     return attach(socket, room, player);
   }
@@ -140,7 +143,7 @@ export function createAppServer(options: { port?: number; host?: string; dev?: b
     room.game = undefined;
     room.players = room.players.filter(player => player.connected);
     room.players.forEach(player => { player.ready = false; });
-    preset(room); transferHost(room);
+    preset(room);
   }
   function action(socket: Connection, payload: unknown) {
     object(payload);
@@ -153,7 +156,7 @@ export function createAppServer(options: { port?: number; host?: string; dev?: b
       // Reject the original action: a vote for the expired ballot must not enter its runoff.
       throw new Error('That phase has ended. Review the current phase and try again.');
     }
-    const host = () => assert(room.hostId === player.id, 'Only the host can do that');
+    const host = () => assert(room.host === player, 'Only the host can do that');
     const lobby = () => assert(!room.game, 'This action is only available in the lobby');
     const game = () => { assert(room.game, 'The game has not started'); return room.game; };
     switch (request.type) {
@@ -184,8 +187,8 @@ export function createAppServer(options: { port?: number; host?: string; dev?: b
         assert(typeof request.targetId === 'string' && request.targetId.length <= 64, 'Invalid target');
         submitVote(game(), player.id, request.targetId); break;
       case 'advance':
-        host(); assert(['morning', 'discussion'].includes(game().phase), 'Wait for the current phase to finish');
-        // A tap meant for dawn can arrive after dawn ended; it must not skip the discussion.
+        host(); assert(['night', 'witch', 'morning', 'discussion'].includes(game().phase), 'Wait for the current phase to finish');
+        // A repeated tap can arrive after its phase ended; it must not skip the next one.
         assert(request.phase === game().phase, 'That phase has ended. Review the current phase and try again.');
         advance(game()); break;
       case 'rematch':
@@ -221,8 +224,8 @@ export function createAppServer(options: { port?: number; host?: string; dev?: b
       assert(rooms.size < 100, 'Server has reached its room limit');
       let code: string;
       do { code = Array.from(randomBytes(6), byte => ALPHABET[byte % ALPHABET.length]).join(''); } while (rooms.has(code));
-      const room: Room = { code, hostId: '', players: [], settings: { ...DEFAULT_SETTINGS }, touchedAt: Date.now() };
-      rooms.set(code, room); return addPlayer(socket, room, name);
+      const room: Room = { code, host: newPlayer(name), players: [], settings: { ...DEFAULT_SETTINGS }, touchedAt: Date.now() };
+      rooms.set(code, room); preset(room); return attach(socket, room, room.host);
     }));
     socket.on('room:join', (payload, ack) => handle(ack, () => {
       limited(`join:${addressOf(socket)}`, 60);
@@ -236,7 +239,7 @@ export function createAppServer(options: { port?: number; host?: string; dev?: b
       object(payload);
       const code = codeOf(payload.code);
       assert(typeof payload.playerId === 'string' && typeof payload.token === 'string' && /^[a-f0-9]{48}$/.test(payload.token), 'Invalid session. Join again.');
-      const room = rooms.get(code), player = room?.players.find(p => p.id === payload.playerId);
+      const room = rooms.get(code), player = room && members(room).find(p => p.id === payload.playerId);
       assert(room && player && timingSafeEqual(Buffer.from(player.token), Buffer.from(payload.token)), 'Session expired. Join or create a room again.');
       const current = socket.data.session as Session | undefined;
       assert(!current || (current.code === code && current.playerId === player.id), 'Leave your current room first');
@@ -248,7 +251,7 @@ export function createAppServer(options: { port?: number; host?: string; dev?: b
   function tick() {
     const now = Date.now();
     for (const [code, room] of rooms) {
-      if (!room.players.some(p => p.connected) && now - room.touchedAt > IDLE_MS) { rooms.delete(code); continue; }
+      if (!members(room).some(p => p.connected) && now - room.touchedAt > IDLE_MS) { rooms.delete(code); continue; }
       if (room.game?.deadline && now >= room.game.deadline) {
         advance(room.game, now); broadcast(room);
       }

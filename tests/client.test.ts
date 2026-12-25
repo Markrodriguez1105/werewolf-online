@@ -2,14 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { Rules, ShareRoom } from '../src/client/panels.tsx';
-import { Home } from '../src/client/screens.tsx';
+import { GameSettings, Rules, ShareRoom, Story } from '../src/client/panels.tsx';
+import { Ended, Home, Host, HostOffline, Lobby } from '../src/client/screens.tsx';
 import { eligibleTargets, hunchTargets, infectedRound, inviteUrl, lastVerdict, moderatorNarration, packLine, parseSession, seatLayout } from '../src/client/game-ui.ts';
 import { createGame, submitVote, viewForPlayer } from '../src/game/engine.ts';
 import { DEFAULT_SETTINGS, type RoomView } from '../src/shared/protocol.ts';
 
 const room = (overrides: Partial<RoomView> = {}): RoomView => ({
-  code: 'ABCDEF', hostId: 'a', youId: 'a', lanUrls: [], phase: 'night', round: 1,
+  code: 'ABCDEF', hostId: 'h', hostName: 'Hana', hostConnected: true, youId: 'a', lanUrls: [], phase: 'night', round: 1,
   players: [
     { id: 'a', name: 'Ana', alive: true, connected: true, ready: true },
     { id: 'b', name: 'Bea', alive: true, connected: true, ready: true },
@@ -72,7 +72,7 @@ test('moderator narration is identical for everyone despite infection, Witch and
 });
 
 test('seats never overlap or leave the table for any player count', () => {
-  for (let count = 0; count <= 15; count++) {
+  for (let count = 0; count <= 16; count++) {
     const seats = seatLayout(count);
     assert.equal(seats.length, count);
     for (const [i, a] of seats.entries()) {
@@ -152,7 +152,7 @@ test('home and rules mention Wi-Fi only for games hosted on a local network', t 
   for (const query of ['', '?room=ABCDEF']) {
     assert.doesNotMatch(render(`https://werewolf.example/${query}`), /Wi-Fi|Hosting from this computer|10\.0\.0\.5/);
   }
-  assert.match(render('http://192.168.1.8:3000/'), /one phone each, same Wi-Fi/);
+  assert.match(render('http://192.168.1.8:3000/'), /one phone each, same Wi-Fi/i);
   assert.match(render('http://192.168.1.8:3000/?room=ABCDEF'), /Join your host’s Wi-Fi/);
   assert.match(render('http://192.168.1.8:3000/'), /Hosting from this computer/);
 });
@@ -163,4 +163,76 @@ test('home credits the creator with a link to their profile', t => {
   Object.assign(globalThis, { window: { location: new URL('https://werewolf.example/') } });
   const home = renderToStaticMarkup(createElement(Home, { disabled: false, banner: null, onRules() {}, onJoin: async () => true }));
   assert.match(home, /Created by <a [^>]*href="https:\/\/www\.facebook\.com\/markanthonyamicanrodriguez\.05"[^>]*>Mark Anthony Rodriguez<\/a>/);
+});
+
+const screen = { newlyInfected: false, disabled: false, action: async () => true, openPanel() {} };
+const markup = (type: typeof Lobby, view: RoomView) => renderToStaticMarkup(createElement(type, { ...screen, room: view }));
+
+// Catches the host being asked to ready up, or the lobby crashing because the host has no seat.
+test('the lobby offers the host the deal and players the ready button', () => {
+  const lobby = room({ phase: 'lobby', ownRole: undefined });
+  assert.match(markup(Lobby, lobby), /You’re ready<\/button>/);
+  assert.doesNotMatch(markup(Lobby, lobby), /Deal the cards/);
+  const host = markup(Lobby, { ...lobby, youId: 'h' });
+  assert.match(host, /Deal the cards/);
+  assert.doesNotMatch(host, /ready<\/button>/);
+  assert.match(host, /You are the host, not a player\./);
+  assert.match(markup(Lobby, lobby), /Hana is the host\./);
+  for (const name of ['Ana', 'Bea', 'Cal', 'Dan']) assert.match(host, new RegExp(name));
+});
+
+// Catches the host losing sight of who is still choosing, or having no way to end an untimed phase.
+test('the host screen names roles, who is still choosing and the next step', () => {
+  const players = room().players.map((p, i) => ({ ...p, role: (['seer', 'werewolf', 'villager', 'villager'] as const)[i] }));
+  const host = (o: Partial<RoomView>) => markup(Host, room({ youId: 'h', ownRole: undefined, players, pending: [], ...o }));
+  assert.match(host({ pending: ['a', 'b'] }), /Waiting for Ana \(Seer\) and Bea \(Werewolf\)\./);
+  assert.match(host({}), /Cal<\/strong><span>Villager</);
+  assert.match(host({}), /Read this aloud/);
+  assert.match(host({}), /<button[^>]*>End the night</);
+  assert.match(host({ settings: { ...DEFAULT_SETTINGS, mode: 'no-seer' } }), /<button[^>]*>Wake the Witch</);
+  assert.match(host({ phase: 'witch' }), /<button[^>]*>End the night</);
+  assert.match(host({ phase: 'morning' }), /<button[^>]*>Gather the village</);
+  assert.match(host({ phase: 'discussion' }), /<button[^>]*>Bring it to a vote</);
+  for (const phase of ['reveal', 'vote'] as const) assert.doesNotMatch(host({ phase, pending: ['a'] }), /<button/);
+});
+
+test('only discussion and voting can be timed', () => {
+  const settings = renderToStaticMarkup(createElement(GameSettings, { room: room({ phase: 'lobby', youId: 'h' }), disabled: false, action: async () => true, onClose() {} }));
+  assert.match(settings, /Discussion/); assert.match(settings, /Voting/);
+  assert.doesNotMatch(settings, /Night actions/);
+});
+
+// Catches players waiting for an absent host while their vote runs out.
+test('players are told whether an absent host stops the game', () => {
+  const notice = (o: Partial<RoomView>) => renderToStaticMarkup(createElement(HostOffline, { room: room({ hostConnected: false, ...o }) }));
+  assert.match(notice({ phase: 'night' }), /Hana, the host, is offline\. The game waits for them\./);
+  assert.match(notice({ phase: 'vote', deadline: 1 }), /The timer is still running\./);
+  assert.equal(notice({ hostConnected: true }), '');
+});
+
+// Catches the host reading out a night stage that never tells the Witch to act.
+test('the Witch stage narration calls the Witch', () => {
+  assert.match(moderatorNarration(room({ phase: 'witch' })), /Witch, /);
+});
+
+// Catches the host reading aloud without knowing who was sent away, who is tied or who is out.
+test('the host sees what the vote decided and who is eliminated', () => {
+  const players = room().players.map(p => ({ ...p, role: 'villager' as const }));
+  const host = (o: Partial<RoomView>) => markup(Host, room({ youId: 'h', ownRole: undefined, players, pending: [], ...o }));
+  const events = [{ id: 1, round: 1, text: 'Voting is open.' }, { id: 2, round: 1, text: 'Dan was eliminated (villager).' }];
+  assert.match(host({ round: 2, events }), /Dan was eliminated \(villager\)\./);
+  assert.match(host({ phase: 'vote', runoffCandidates: ['a', 'c'] }), /The vote is tied between Ana and Cal\./);
+  assert.equal(host({}).match(/Eliminated</g)?.length, 1);
+});
+
+// Catches a double tap on "End the night" throwing away the final result for everyone.
+test('the rematch button ignores a tap meant for the button before it', () => {
+  const ended = markup(Ended, room({ phase: 'ended', youId: 'h', ownRole: undefined, winner: 'village' }));
+  assert.match(ended, /<button[^>]*disabled=""[^>]*>Play another round</);
+});
+
+test('only the host is asked to read the story aloud', () => {
+  const story = (youId: string) => renderToStaticMarkup(createElement(Story, { room: room({ youId }), disabled: false, action: async () => true, openPanel() {}, onClose() {}, onLeave() {} }));
+  assert.match(story('h'), /Read this aloud/);
+  assert.doesNotMatch(story('a'), /aloud/);
 });

@@ -9,11 +9,10 @@ export interface Settings {
   wolves: number;
   guard: boolean;
   discussionSeconds: number;
-  nightSeconds: number;
   voteSeconds: number;
 }
 export const DEFAULT_SETTINGS: Settings = {
-  mode: 'classic', wolves: 2, guard: false, discussionSeconds: 180, nightSeconds: 45, voteSeconds: 45,
+  mode: 'classic', wolves: 2, guard: false, discussionSeconds: 180, voteSeconds: 45,
 };
 export interface PlayerIdentity { id: string; name: string; connected: boolean; ready: boolean }
 export interface GamePlayer extends PlayerIdentity { role: Role; alive: boolean }
@@ -69,10 +68,14 @@ export interface GameView {
   runoffCandidates: string[] | null;
   voteTally: Record<string, number> | null;
   lastEliminated: string[];
+  /** Sent only to the host: the players the current phase is still waiting for. */
+  pending?: string[];
 }
 export interface RoomView extends GameView {
   code: string;
   hostId: string;
+  hostName: string;
+  hostConnected: boolean;
   youId: string;
   lanUrls: string[];
 }
@@ -86,7 +89,7 @@ export type Action =
   | { type: 'night'; targetId: string; kind?: WolfAction }
   | { type: 'witch'; choice: WitchChoice }
   | { type: 'vote'; targetId: string }
-  | { type: 'advance'; phase: 'morning' | 'discussion' }
+  | { type: 'advance'; phase: 'night' | 'witch' | 'morning' | 'discussion' }
   | { type: 'rematch' }
   | { type: 'reset' }
   | { type: 'remove'; playerId: string }

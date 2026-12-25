@@ -40,12 +40,11 @@ function Stepper({ label, value, options, format = String, disabled, onChange }:
 export function GameSettings({ room, disabled, action, onClose }: { room: RoomView; disabled: boolean; action: Act; onClose: () => void }) {
   const locked = disabled || room.hostId !== room.youId;
   const set = (settings: Partial<Settings>) => void action({ type: 'settings', settings });
-  const { mode, wolves, nightSeconds, discussionSeconds, voteSeconds, guard } = room.settings;
+  const { mode, wolves, discussionSeconds, voteSeconds, guard } = room.settings;
   return <div className="settings">
     <div className="mode-cards" role="radiogroup" aria-label="Game mode">{(Object.keys(MODE_DETAILS) as GameMode[]).map(option => <button key={option} role="radio" aria-checked={mode === option} disabled={locked} onClick={() => set({ mode: option })}><RoleArt role={MODE_ART[option]} />{MODE_DETAILS[option].name}</button>)}</div>
     <p>{MODE_DETAILS[mode].description}</p>
     <Stepper label="Werewolves" value={wolves} options={[1, 2, 3, 4].filter(n => n < room.players.length / 2)} disabled={locked} onChange={wolves => set({ wolves })} />
-    <Stepper label="Night actions" value={nightSeconds} options={[15, 30, 45, 60, 90]} format={n => `${n} sec`} disabled={locked} onChange={nightSeconds => set({ nightSeconds })} />
     <Stepper label="Discussion" value={discussionSeconds} options={[60, 120, 180, 300, 600]} format={n => `${n / 60} min`} disabled={locked} onChange={discussionSeconds => set({ discussionSeconds })} />
     <Stepper label="Voting" value={voteSeconds} options={[15, 30, 45, 60, 90]} format={n => `${n} sec`} disabled={locked} onChange={voteSeconds => set({ voteSeconds })} />
     <label className="setting"><span>Include the Guard</span><input type="checkbox" role="switch" checked={guard} disabled={locked} onChange={e => set({ guard: e.target.checked })} /></label>
@@ -68,17 +67,19 @@ export function MyCard({ room, onClose }: { room: RoomView; onClose: () => void 
 
 export function Story({ room, disabled, action, openPanel, onClose, onLeave }: { room: RoomView; disabled: boolean; action: Act; openPanel: (panel: Panel) => void; onClose: () => void; onLeave: () => void }) {
   const playing = room.phase !== 'lobby';
+  const host = room.hostId === room.youId;
+  const running = host && playing && room.phase !== 'ended';
   const votes = Object.entries(room.voteTally || {}).sort((a, b) => b[1] - a[1]);
   return <div className="story">
-    <div className="note"><p>Read this aloud</p><p className="narration">{moderatorNarration(room)}</p></div>
+    <div className="note"><p>{host ? 'Read this aloud' : 'The story so far'}</p><p className="narration">{moderatorNarration(room)}</p></div>
     {room.events.length > 0 && <ol className="rows">{room.events.slice(-8).map(event => <li key={event.id}><strong>Round {event.round}</strong><span>{event.text}</span></li>)}</ol>}
     {votes.length > 0 && <><h3>Last vote</h3><ul className="rows tally">{votes.map(([id, count]) => <li key={id}><span>{room.players.find(p => p.id === id)?.name || 'Unknown player'}</span><strong>{count} {count === 1 ? 'vote' : 'votes'}</strong></li>)}</ul></>}
     <div className="button-row">{playing && room.ownRole && <button className="button" onClick={() => openPanel('role')}>Your card</button>}<button className="button" onClick={() => openPanel('rules')}>How to play</button></div>
     <div className="button-row">
-      <button className="button outline" disabled={disabled} onClick={onLeave}>Leave {playing ? 'game' : 'room'}</button>
-      {playing && room.phase !== 'ended' && room.hostId === room.youId && <button className="button outline" disabled={disabled} onClick={() => { if (window.confirm('End this match and return everyone to the lobby? Current roles and progress will be discarded.')) void action({ type: 'reset' }, 'Returning to the lobby…').then(ended => { if (ended) onClose(); }); }}>End match</button>}
+      <button className="button outline" disabled={disabled} onClick={() => { if (!host || !playing || window.confirm('Leave as host? This match closes, everyone returns to the lobby, and one of the players becomes the host.')) onLeave(); }}>Leave {playing ? 'game' : 'room'}</button>
+      {running && <button className="button outline" disabled={disabled} onClick={() => { if (window.confirm('End this match and return everyone to the lobby? Current roles and progress will be discarded.')) void action({ type: 'reset' }, 'Returning to the lobby…').then(ended => { if (ended) onClose(); }); }}>End match</button>}
     </div>
-    {playing && <p className="footnote">{room.hostId === room.youId ? 'You are the host.' : `${room.players.find(p => p.id === room.hostId)?.name ?? 'Nobody'} is the host.`} Leaving keeps your seat until this match ends.</p>}
+    {playing && <p className="footnote">{host ? 'You are the host. If you leave, one of the players becomes the host.' : `${room.hostName} is the host. Leaving keeps your seat until this match ends.`}</p>}
   </div>;
 }
 
@@ -102,7 +103,7 @@ export function Rules({ lanUrls }: { lanUrls: string[] }) {
       <li>Healing cancels only the wolf attack. A chosen healing potion is spent even if the Guard also protects the victim.</li>
       <li>Poison can target any other living player, including a wolf, but never the Witch herself. Guard protection does not stop poison. A healed and poisoned player still dies from poison.</li>
       <li>Choices may be revised until the stage ends; potions are consumed only at resolution. Skipping uses no potions. A Witch attacked by wolves can still act before the night resolves.</li>
-      <li>Both night stages always run their full timer, even after the Witch dies or spends both potions. The second stage never announces whether the Witch acted.</li>
+      <li>The Witch’s stage always happens, even after she dies or spends both potions. It never announces whether the Witch acted.</li>
     </ul>
     <h3>The Infected Village</h3>
     <p>This mode uses the Classic starting deck. Once per game, living wolves may all agree to infect the same player instead of killing. They may attempt any living non-wolf; the target’s hidden eligibility is not disclosed.</p>
@@ -122,7 +123,7 @@ export function Rules({ lanUrls }: { lanUrls: string[] }) {
     <ol>
       <li><strong>Keep your role a secret.</strong><p>The app shuffles the starting deck. Check your card privately, then hide it and confirm. Wolves know their living pack. In Secret Pact, two players privately learn each other’s names, but not roles.</p></li>
       <li><strong>Make your move at night.</strong><p>Living wolves must agree on the same living non-wolf and action. The Seer investigates another living player. If enabled, the Guard protects one other living player. Ordinary Villagers and the Drunk have no night action.</p></li>
-      <li><strong>In No Seer, the night continues.</strong><p>The wolves’ choices lock, then a second fixed-length night stage begins. Only the living Witch sees the raw wolf victim and may choose potions. No deaths resolve before this stage ends.</p></li>
+      <li><strong>In No Seer, the night continues.</strong><p>The wolves’ choices lock, then the host starts a second night stage. Only the living Witch sees the raw wolf victim and may choose potions. No deaths resolve before this stage ends.</p></li>
       <li><strong>Listen at dawn.</strong><p>All night effects resolve together. Eliminated players’ roles are revealed. Seer results are private and arrive at dawn, even if the Seer died that night. A conversion is announced only on the affected player’s phone.</p></li>
       <li><strong>Talk, then vote.</strong><p>Discuss suspicions aloud. Bluffing and claiming roles are allowed. Each living player votes for one other living player; the Drunk’s vote counts normally. Votes remain hidden until everyone votes or time expires. The most votes means elimination.</p></li>
     </ol>
@@ -134,9 +135,10 @@ export function Rules({ lanUrls }: { lanUrls: string[] }) {
       <li>Wolves see their pack’s choices privately. They must agree on both action and target. Missing or disagreeing choices mean no attack.</li>
       <li>The optional Guard replaces an ordinary Villager in every mode. The Guard cannot protect themselves or the same player on consecutive nights.</li>
       <li>Missing an action means that ability is unused. Missing a vote means it is not counted. Choices can be changed until the phase closes.</li>
-      <li>Night stages always last their full timer. The host can end daytime discussion early, but cannot skip night actions.</li>
+      <li>The host runs the game but does not play. They have no card or vote, see every role, and must keep that to themselves.</li>
+      <li>Only discussion and voting have a timer. The night has none: it ends when the host says so. The host can also end the discussion early.</li>
       <li>Eliminated players cannot act, vote, or share information. They can watch the public game. Keep private notices and your role card off other people’s screens.</li>
-      <li>A refresh or brief disconnection keeps your seat in the same browser. Restarting the host server ends active matches. If the host disconnects, another connected player becomes host.</li>
+      <li>A refresh or brief disconnection keeps your seat in the same browser. Restarting the host server ends active matches. If the host disconnects, the discussion and voting timers keep running, but everything else waits for them. If the host leaves, the match ends and a connected player gives up their seat to become the host.</li>
     </ul>
     <h3>A good starting deck</h3>
     <p>For 8 players, Classic, Infected Village, and Secret Pact start with 2 Werewolves, 1 Seer, and 5 Villagers. No Seer starts with 2 Werewolves, 1 Witch, 1 Drunk, and 4 Villagers. Adding a Guard replaces one Villager. The lobby always shows the exact starting composition for its settings.</p>

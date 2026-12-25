@@ -1,17 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { acknowledgeRole, advance, createGame, submitNightAction, submitVote, submitWitchAction, viewForPlayer } from '../src/game/engine.ts';
+import { acknowledgeRole, advance, createGame, submitNightAction, submitVote, submitWitchAction, viewForHost, viewForPlayer } from '../src/game/engine.ts';
 import { DEFAULT_SETTINGS, type GameMode, type GameState, type WitchChoice } from '../src/shared/protocol.ts';
 
 const players = Array.from({ length: 8 }, (_, i) => ({ id: `p${i}`, name: `Player ${i}`, connected: true, ready: true }));
 function game(mode: GameMode, guard = false, random = () => .999) {
-  const g = createGame(players, { ...DEFAULT_SETTINGS, mode, guard, nightSeconds: 10, voteSeconds: 10 }, 0, random);
-  players.forEach(p => acknowledgeRole(g, p.id, 0)); return g;
+  const g = createGame(players, { ...DEFAULT_SETTINGS, mode, guard, voteSeconds: 10 }, 0, random);
+  players.forEach(p => acknowledgeRole(g, p.id)); return g;
 }
 function wolves(g: GameState, targetId: string, kind: 'kill' | 'infect' = 'kill') {
   for (const p of g.players.filter(p => p.alive && p.role === 'werewolf')) submitNightAction(g, p.id, targetId, kind);
 }
-function next(g: GameState) { advance(g, g.deadline!); }
+function next(g: GameState) { advance(g, g.deadline ?? 0); }
 function nextNight(g: GameState) { while (g.phase !== 'night' && g.phase !== 'ended') next(g); }
 function toVote(g: GameState) { while (g.phase !== 'vote' && g.phase !== 'ended') next(g); }
 function unanimousVote(g: GameState, id: string) {
@@ -31,14 +31,15 @@ test('No Seer deals Witch and Drunk, replacing Seer and one villager', () => {
   assert.throws(() => submitNightAction(g, 'p2', 'p0'));
 });
 
-// Mutation caught: eliminating the Witch before her stage or resolving a stage early.
-test('attacked Witch gets a fixed second stage and can heal herself while poisoning a wolf', () => {
+// Mutation caught: eliminating the Witch before her stage or putting a timer on it.
+test('attacked Witch gets a second stage and can heal herself while poisoning a wolf', () => {
   const g = game('no-seer'); wolves(g, 'p2');
   assert.throws(() => submitWitchAction(g, 'p2', { heal: true, poisonTargetId: 'p0' })); next(g);
-  assert.equal(g.phase, 'witch'); assert.equal(g.players[2].alive, true); assert.equal(g.winner, null);
+  assert.equal(g.phase, 'witch'); assert.equal(g.deadline, null); assert.equal(g.players[2].alive, true); assert.equal(g.winner, null);
+  assert.deepEqual(viewForHost(g).pending, ['p2']);
   assert.equal(viewForPlayer(g, 'p2').witch?.attackTargetId, 'p2');
   submitWitchAction(g, 'p2', { heal: true, poisonTargetId: 'p0' });
-  assert.throws(() => advance(g, g.deadline! - 1)); assert.equal(g.phase, 'witch');
+  assert.deepEqual(viewForHost(g).pending, []);
   next(g); assert.equal(g.phase, 'morning'); assert.equal(g.players[2].alive, true); assert.equal(g.players[0].alive, false);
   assert.deepEqual(g.witchPotions, { heal: false, kill: false });
 });
@@ -74,14 +75,15 @@ test('night resolves both victims before victory and keeps Witch stage after her
   assert.equal(g.winner, null); assert.deepEqual(g.lastEliminated, ['p4','p0']);
   nextNight(g); wolves(g, 'p2'); next(g); next(g); assert.equal(g.players[2].alive, false);
   nextNight(g); next(g); assert.equal(g.phase, 'witch'); assert.equal(viewForPlayer(g, 'p2').witch, undefined);
+  assert.deepEqual(viewForHost(g).pending, []);
   assert.throws(() => submitWitchAction(g, 'p2', { heal: false, poisonTargetId: 'p1' })); next(g);
 });
 
 // Catches an early wolf-parity check that would prevent the Witch's decisive poison.
 test('Witch poison can prevent wolf parity and can kill the final wolf while she dies', () => {
   const seats = players.slice(0, 6);
-  const g = createGame(seats, { ...DEFAULT_SETTINGS, mode: 'no-seer', wolves: 2, nightSeconds: 10 }, 0, () => .999);
-  seats.forEach(p => acknowledgeRole(g, p.id, 0));
+  const g = createGame(seats, { ...DEFAULT_SETTINGS, mode: 'no-seer', wolves: 2 }, 0, () => .999);
+  seats.forEach(p => acknowledgeRole(g, p.id));
   toVote(g); unanimousVote(g, 'p3'); // 2 wolves, Witch, two villagers remain.
   wolves(g, 'p4'); next(g);
   assert.equal(g.phase, 'witch'); assert.equal(g.winner, null);
@@ -91,8 +93,8 @@ test('Witch poison can prevent wolf parity and can kill the final wolf while she
   // Poison is spent, so she cannot use it again even against the last wolf.
   assert.throws(() => submitWitchAction(g, 'p2', { heal: false, poisonTargetId: 'p1' }));
 
-  const final = createGame(seats, { ...DEFAULT_SETTINGS, mode: 'no-seer', wolves: 1, nightSeconds: 10 }, 0, () => .999);
-  seats.forEach(p => acknowledgeRole(final, p.id, 0));
+  const final = createGame(seats, { ...DEFAULT_SETTINGS, mode: 'no-seer', wolves: 1 }, 0, () => .999);
+  seats.forEach(p => acknowledgeRole(final, p.id));
   wolves(final, 'p1'); next(final);
   submitWitchAction(final, 'p1', { heal: false, poisonTargetId: 'p0' }); next(final);
   assert.equal(final.players[1].alive, false); assert.equal(final.players[0].alive, false); assert.equal(final.winner, 'village');

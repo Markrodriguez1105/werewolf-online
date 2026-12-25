@@ -4,9 +4,11 @@ This application uses a deliberately small classic Werewolf ruleset. The general
 
 ## Setup
 
-Gather 6–16 players with a device/browser session each. One player creates the room and becomes host. Join before the game starts; late joining is unavailable. The application moderates, so the host participates normally and cannot see other players' hidden roles.
+Gather a host and 6–16 players with a device/browser session each. The person who creates the room is the host. The host supervises the game and is not a player: they get no card, night action, or vote, and do not count towards the number of players. Join before the game starts; late joining is unavailable.
 
-The host chooses a game mode, the number of Werewolves, whether to include a Guard, and night/discussion/vote timers. All starting roles except Werewolves belong to the village team. Settings must leave more village players than wolves. Everyone must be connected and ready before starting.
+The host sees every role and which players the game is still waiting for, and must keep both to themselves. The host ends the night, gathers the village at dawn, and may end the discussion early.
+
+The host chooses a game mode, the number of Werewolves, whether to include a Guard, and the discussion and vote timers. The night has no timer. All starting roles except Werewolves belong to the village team. Settings must leave more village players than wolves. Every player must be connected and ready before starting.
 
 Each player privately reveals their assigned card and acknowledges it. Wolves know their teammates. The village knows the initial deck composition but not which living player has which role. Roles stay fixed except when an ordinary Villager is converted in The Infected Village.
 
@@ -23,7 +25,7 @@ The Seer is removed. One Witch and one Drunk replace the Seer and one ordinary V
 - **Witch:** has one healing potion and one killing potion for the entire match. After wolves lock their selection, the Witch privately sees their marked target. She may heal that target, poison one other living player, use both potions, or use neither. She may heal herself if marked by the wolves, but cannot poison herself. Poison kills even if the same player is healed or protected by a Guard; healing cancels the wolf attack only. If the wolves and poison target the same person, that person is eliminated only once. A Witch marked by the wolves still gets to use her potions before dawn.
 - **Drunk:** an ordinary member of the village team who must role-play being tipsy during discussion. The Drunk has a normal vote and no special night action.
 
-Wolves act during the normal night timer. A second fixed timer, using the same configured duration, gives the Witch her turn. Both stages run for their full duration, even if the Witch is dead or has no potions left. Potions are spent when the final choices resolve, so the Witch may revise or cancel choices before the deadline. A missed turn uses no potion. The Witch sees the raw wolf target, not the Guard's selection; choosing to heal someone already protected still spends the healing potion.
+Wolves act first. The host then wakes the Witch for a second stage, which takes place even if the Witch is dead or has no potions left. Potions are spent when the final choices resolve, so the Witch may revise or cancel choices until the host ends the night. A missed turn uses no potion. The Witch sees the raw wolf target, not the Guard's selection; choosing to heal someone already protected still spends the healing potion.
 
 ### The Infected Village
 
@@ -45,15 +47,15 @@ Both keep their original team and win condition. Eliminated players still share 
 
 ## Moderator narration
 
-The app displays a story for each phase. The host may read it aloud and still play normally. Public narration uses only public information: it never reveals Witch choices, an infection target or result, or the identities of living pact partners. Private role instructions remain on each player's own phone.
+The app displays a story for each phase. The host reads it aloud. Public narration uses only public information: it never reveals Witch choices, an infection target or result, or the identities of living pact partners. Private role instructions remain on each player's own phone.
 
 ## Night
 
-The first phase after card acknowledgments is Night 1. All living players see the same phase deadline. Nights last their full configured duration, even if actions have already been submitted. The app does not reveal which special roles are still acting.
+The first phase after card acknowledgments is Night 1. The night has no timer and never ends by itself, even when every action is in: the host ends it. The host sees who is still choosing, and is asked to confirm before continuing without them. Players are not told which special roles are still acting.
 
-- **Werewolves:** select one living nonwolf victim. Each wolf can see fellow living wolves' selections and revise their own until the deadline. Every living wolf must select the same victim. Missing selections or disagreement mean no attack.
+- **Werewolves:** select one living nonwolf victim. Each wolf can see fellow living wolves' selections and revise their own until the host moves on. Every living wolf must select the same victim. Missing selections or disagreement mean no attack.
 - **Seer:** select one other living player. At dawn, privately learn whether they are a Werewolf. This reveals wolf status, not the target's exact village role. Results remain in the Seer's private history.
-- **Guard (optional):** select one other living player to protect from that night's wolf attack. Cannot protect themselves or the same player on consecutive nights. Missing the deadline means no protection.
+- **Guard (optional):** select one other living player to protect from that night's wolf attack. Cannot protect themselves or the same player on consecutive nights. Not choosing before the host moves on means no protection.
 - **Villagers:** wait for dawn. No night action is available.
 - **Witch and Drunk:** in No Seer, the Witch waits for her separate potion stage; the Drunk has no night action.
 
@@ -61,7 +63,7 @@ Night actions resolve together at dawn, after the Witch stage in No Seer. Protec
 
 ## Morning and discussion
 
-Morning announces the eliminated player, if any, and reveals their role. A night without a victim gives no reason: protection and wolf disagreement are not distinguished publicly. After a short announcement, daytime discussion begins. The host can move from morning into discussion or finish discussion early; otherwise timers advance automatically.
+Morning announces the eliminated player, if any, and reveals their role. A night without a victim gives no reason: protection and wolf disagreement are not distinguished publicly. The morning has no timer: the host gathers the village, which starts the discussion timer. The host can finish the discussion early; otherwise voting opens when the timer runs out.
 
 Discuss aloud, accuse, persuade, bluff, and defend yourself. Players may claim any role. Do not physically inspect someone else's screen. Eliminated players must stay silent and cannot vote or act, though they still share their team's eventual result.
 
@@ -84,7 +86,7 @@ This parity ending is an explicit rule of this app. The losing team does not nee
 
 ## Disconnects
 
-A refresh or temporary connection loss does not eliminate a player. Reopen the same address in the same browser to resume. Timers continue during disconnects. If a required action is missing when its phase ends, the normal missing-action rule applies. The host role transfers to a connected player when possible. During a match, leaving reserves the original seat; it cannot be taken over by entering the same name.
+A refresh or temporary connection loss does not eliminate a player. Reopen the same address in the same browser to resume. Discussion and vote timers continue during disconnects. If a required action is missing when its phase ends, the normal missing-action rule applies. If the host disconnects, everything without a timer waits for them, because the host sees every role and cannot be replaced by a player. If the host leaves instead, the match ends and a connected player gives up their seat to become the host. During a match, a player who leaves keeps their seat reserved; it cannot be taken over by entering the same name.
 
 In the lobby, the host may explicitly remove disconnected seats. If someone cannot return during a match (including before acknowledging a card), the host may end that match and return the group to the lobby. This abandons the current match without a winner. Returning to the lobby through this action or a rematch removes disconnected seats and clears everyone's ready status.
 

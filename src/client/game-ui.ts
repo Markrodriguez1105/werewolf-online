@@ -86,7 +86,7 @@ export function moderatorNarration(view: RoomView): string {
       const opening = later ? 'Darkness returns to the village. Keep your secrets close.' : 'The village closes its eyes. Beyond the windows, the wolves begin to stir.';
       return `${opening} ${view.settings.mode === 'no-seer' ? 'Wolves, make your choice. The night will continue for another stage before dawn.' : 'Wolves and village night roles, make your choices privately. Everyone else, wait quietly for dawn.'}`;
     }
-    case 'witch': return 'The night is not over. Keep your eyes closed and your screens private. The village must wait a little longer before the sun can rise.';
+    case 'witch': return 'The night is not over. Witch, choose your potions privately. Everyone else, keep your secrets and wait a little longer for the sun to rise.';
     case 'morning': {
       const names = view.lastEliminated.map(id => view.players.find(player => player.id === id)?.name).filter(Boolean).join(', ');
       return names ? `Dawn breaks over a quieter village. ${names} will no longer join the discussion. Those still living must decide what to do next.` : 'Dawn breaks. No one was lost tonight. What happened in the darkness remains a mystery.';
