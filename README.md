@@ -46,6 +46,8 @@ Use a host that runs one always-on Node.js server, such as Render or Railway. Ro
 - Start: `npm start`
 - Set `CLIENT_IP_HEADER` to the header in which the host's proxy puts the player's address: `cf-connecting-ip` on Render, `x-real-ip` on Railway. Without it, all players share one room creation and join limit.
 
+`.github/workflows/deploy.yml` tests and builds every push to `main`, then deploys that commit on Render. It needs the service's deploy hook URL (Render: Settings > Deploy Hook) in a GitHub Actions secret named `RENDER_DEPLOY_HOOK`.
+
 Leave `CLIENT_IP_HEADER` unset for local network games. Only name a header that the proxy overwrites, otherwise players can fake it to avoid the limits.
 
 ## Rules
