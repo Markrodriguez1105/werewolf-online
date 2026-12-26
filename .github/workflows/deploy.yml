@@ -3,7 +3,7 @@ on:
   push:
     branches: [main]
     # Every deploy restarts the server and ends games in progress.
-    paths-ignore: [README.md]
+    paths-ignore: [README.md, 'docs/**']
 permissions:
   contents: read
 concurrency: deploy
