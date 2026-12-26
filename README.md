@@ -103,7 +103,7 @@ Use a host that runs one always-on Node.js server, such as Render or Railway.
 ### Deploys and versions
 
 - **Deploys:** [`deploy.yml`](.github/workflows/deploy.yml) tests and builds every push to `main`, then deploys that commit on Render. It skips pushes that change only this README or `docs/`. It needs the service's deploy hook URL (Render: Settings > Deploy Hook) in a GitHub Actions secret named `RENDER_DEPLOY_HOOK`.
-- **Versions:** the home screen and `/api/health` show the `version` from `package.json` and the short commit ID, such as `1.1.0 (4331044)`, so you can tell which commit is live.
+- **Versions:** the home screen and `/api/health` show the `version` from `package.json` and the short commit ID, such as `1.1.0 (4331044)`, so you can tell which commit is live. After a skipped push, the live site keeps showing the older commit.
 - **Releases:** `npm version <major|minor|patch>` bumps the version, commits it and tags it.
 
 ## Disconnects and privacy
